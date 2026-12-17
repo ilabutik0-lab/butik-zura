@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ПРЕИСПОДНЯ BUTIK</title>
+<style>
+:root {
+  --bg: #0b0b0e;
+  --panel: #141418;
+  --border: #24242e;
+  --red: #e63946;
+  --purple: #7c3aed;
+  --yellow: #facc15;
+  --text: #f3f3f6;
+  --muted: #888899;
+}
+* { box-sizing: border-box; }
+html, body {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+  margin: 0; padding: 0;
+  width: 100%; min-height: 100vh;
+  overflow-x: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+.navbar {
+  background: #101014; border-bottom: 1px solid var(--border);
+  padding: 12px 16px; display: flex; justify-content: space-between;
+  align-items: center; position: sticky; top: 0; z-index: 100;
+}
+.brand-logo { text-decoration: none; color: #fff; font-weight: 900; letter-spacing: 2px; font-size: 16px; cursor: pointer; }
+.brand-logo span { color: var(--red); }
+.view-container { display: none; padding: 16px; max-width: 1400px; margin: 0 auto; }
+.view-container.active { display: block; }
+
+#loginView.active {
+  display: flex; align-items: center; justify-content: center;
+  min-height: calc(100vh - 60px); padding: 20px 16px;
+}
+.auth-card {
+  width: 100%; max-width: 400px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 16px;
+  padding: 28px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+}
+.auth-title { text-align: center; font-weight: 900; font-size: 22px; letter-spacing: 2px; margin-bottom: 6px; }
+.auth-title span { color: var(--red); }
+.auth-sub { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 22px 0; }
+.field-label { display: block; text-align: left; font-size: 12px; color: var(--muted); margin: 0 0 6px 2px; font-weight: 600; }
+.input {
+  width: 100%; padding: 12px; background: #1a1a20; color: #fff;
+  border: 1px solid #2e2e3a; border-radius: 8px; font-size: 14px;
+  outline: none; margin-bottom: 14px;
+}
+.input:focus { border-color: var(--red); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 11px 16px; border-radius: 8px; border: 1px solid #333;
+  background: #1a1a20; color: #fff; font-weight: 700; font-size: 13px;
+  cursor: pointer; text-decoration: none; transition: 0.15s;
+}
+.btn:hover { filter: brightness(1.15); }
+.btn-primary { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-small { padding: 7px 12px; font-size: 12px; }
+.btn-block { width: 100%; }
+.btn:disabled { opacity: 0.6; cursor: wait; }
+
+.flex-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mb-10 { margin-bottom: 10px; }
+.mb-16 { margin-bottom: 16px; }
+
+.editor-grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin-top: 15px; }
+@media (max-width: 960px) { .editor-grid { grid-template-columns: 1fr; } }
+
+.video-player-box { background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--border); }
+video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+.timeline-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 14px; }
+.timeline-track {
+  height: 64px; background: #09090b; border-radius: 8px;
+  position: relative; margin: 15px 0; cursor: crosshair;
+  overflow: hidden; border: 1px solid var(--border); user-select: none;
+}
+.video-track {
+  position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+  background: repeating-linear-gradient(45deg, #1a1a22, #1a1a22 10px, #22222a 10px, #22222a 20px);
+  opacity: 0.6; pointer-events: none;
+}
+.timeline-progress { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(255,255,255,0.12); pointer-events: none; }
+.timeline-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); z-index: 10; box-shadow: 0 0 10px var(--red); }
+
+.auto-marker {
+  position: absolute; top: 50%;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #ef4444; border: 2px solid #fff;
+  transform: translate(-50%, -50%);
+  cursor: pointer; z-index: 6; box-shadow: 0 0 6px #ef4444;
+}
+.auto-marker.selected { outline: 2px solid #fff; z-index: 7; }
+
+.manual-flag {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--yellow); cursor: pointer; z-index: 6;
+}
+.manual-flag::after {
+  content: ''; position: absolute; top: 0; left: 2px;
+  width: 0; height: 0;
+  border-top: 6px solid var(--yellow);
+  border-right: 8px solid transparent;
+}
+.manual-flag.selected { background: #fff; z-index: 7; }
+.manual-flag.selected::after { border-top-color: #fff; }
+
+.drag-box { position: absolute; top: 0; bottom: 0; background: rgba(255,255,200,0.25); border-left: 2px solid #fff; border-right: 2px solid #fff; pointer-events: none; z-index: 4; }
+
+.sidebar-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.custom-file-upload {
+  border: 2px dashed #2c2c38; border-radius: 16px; padding: 35px 20px;
+  text-align: center; background: #101014; cursor: pointer; transition: 0.2s;
+}
+.custom-file-upload:hover { border-color: var(--red); background: #161214; }
+
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 800px) { .grid-3 { grid-template-columns: 1fr; } }
+.grid-admin { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; }
+@media (max-width: 800px) { .grid-admin { grid-template-columns: 1fr; } }
+
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { padding: 8px 6px; border-bottom: 1px solid #22222a; text-align: left; }
+.table th { color: var(--muted); font-weight: 600; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: var(--red); }
+.badge.super { background: #f59e0b; }
+.badge.admin { background: #e63946; }
+.badge.u1h { background: #3b82f6; }
+.badge.u24h { background: #16a34a; }
+.badge.auto { background: #e63946; }
+.badge.manual { background: var(--yellow); color: #000; }
+
+.range-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.range-row label { font-size: 12px; color: var(--muted); min-width: 110px; }
+.range-row input[type=range] { flex: 1; }
+.range-row .val { font-size: 12px; font-weight: 700; color: #fff; min-width: 55px; text-align: right; }
+
+#toastBox { position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; max-width: 320px; }
+.toast { background: #18181f; border: 1px solid var(--red); color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,0.85); }
+.toast.success { border-color: #22c55e; }
+.toast.warn { border-color: #eab308; }
+
+#musicPanel {
+  position: fixed; bottom: 20px; right: 20px; z-index: 999;
+  display: flex; align-items: center; gap: 8px;
+  background: #18181f; border: 1px solid #333;
+  padding: 8px 12px; border-radius: 999px;
+  cursor: pointer; color: #fff; font-weight: 700; font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  transition: transform 0.15s;
+}
+#musicPanel:hover { transform: scale(1.05); border-color: var(--yellow); }
+#musicPanel .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--yellow); display: flex; align-items: center; justify-content: center; color: #000; font-weight: 900; }
+</style>
+</head>
+<body>
+
+<div id="toastBox"></div>
+
+<div class="navbar">
+  <a class="brand-logo" onclick="showView('dashboardView')">
+    ПРЕИСПОДНЯ <span>BUTIK</span>
+  </a>
+  <div id="userMenu" style="display: none; align-items: center; gap: 10px;">
+    <span id="userInfo" style="font-size: 12px; font-weight: 700; color: #fff;"></span>
+    <button id="btnAdminPanel" onclick="showView('adminView')" class="btn btn-small" style="display:none;">Админка</button>
+    <button onclick="logout()" class="btn btn-danger btn-small">Выход</button>
+  </div>
+</div>
+
+<!-- ВХОД -->
+<div id="loginView" class="view-container active">
+  <div class="auth-card">
+    <div class="auth-title">ПРЕИСПОДНЯ <span>BUTIK</span></div>
+    <p class="auth-sub">Вход в студию цензуры</p>
+
+    <label class="field-label" for="loginUsername">Логин</label>
+    <input id="loginUsername" class="input" type="text" placeholder="admin" autocomplete="username">
+
+    <label class="field-label" for="loginPassword">Пароль</label>
+    <input id="loginPassword" class="input" type="password" placeholder="••••••" autocomplete="current-password">
+
+    <button id="loginBtn" type="button" onclick="doLogin()" class="btn btn-primary btn-block" style="margin-top:6px;">ВОЙТИ</button>
+  </div>
+</div>
+
+<!-- ДАШБОРД -->
+<div id="dashboardView" class="view-container">
+  <div class="flex-between mb-16">
+    <div>
+      <h2 style="color: #fff; margin: 0; font-weight: 800;">Мои Проекты</h2>
+      <p style="color: #888; font-size: 13px; margin: 4px 0 0 0;">Загрузите одно или несколько видео</p>
+    </div>
+  </div>
+
+  <div class="custom-file-upload" onclick="document.getElementById('videoFileInput').click()">
+    <div style="font-size: 34px; color: var(--red); margin-bottom: 6px;">⬆</div>
+    <h4 style="color: #fff; margin: 0 0 5px 0;">Нажмите для выбора видеофайлов</h4>
+    <p style="color: #888; font-size: 13px; margin: 0;">MP4, MOV, MKV, AVI (мультизагрузка)</p>
+    <input type="file" id="videoFileInput" multiple accept="video/*" style="display: none;" onchange="handleFileUpload(event)">
+  </div>
+
+  <div id="uploadProgress" style="display: none; margin-top: 18px;">
+    <p id="uploadStatusText" style="font-size: 13px; color: #aaa;"></p>
+  </div>
+
+  <h4 style="color: #fff; margin-top: 28px; font-weight: 700;">Загруженные ролики</h4>
+  <div id="projectsGrid" class="grid-3"></div>
+</div>
+
+<!-- РЕДАКТОР -->
+<div id="editorView" class="view-container">
+  <div class="flex-between mb-10">
+    <button onclick="showView('dashboardView')" class="btn btn-small">← К списку</button>
+    <h4 id="editorTitle" style="color: #fff; margin: 0; font-weight: 700;">Редактор</h4>
+    <div style="display:flex; gap:8px;">
+      <button onclick="previewVideo()" class="btn btn-small">▶ Предпросмотр</button>
+      <button onclick="renderFinalVideo()" class="btn btn-primary btn-small">💾 Скачать</button>
+    </div>
+  </div>
+
+  <div class="editor-grid">
+    <div>
+      <div class="video-player-box">
+        <video id="mainVideoPlayer" controls playsinline></video>
+      </div>
+      <div class="timeline-box">
+        <div class="flex-between" style="font-size: 12px; color: #888;">
+          <div>Таймлайн (красные точки — авто, жёлтые флажки — ручные)</div>
+          <div id="timeDisplay">00:00 / 00:00</div>
+        </div>
+        <div id="timelineTrack" class="timeline-track">
+          <div class="video-track"></div>
+          <div id="timelineProgress" class="timeline-progress"></div>
+          <div id="timelinePlayhead" class="timeline-playhead"></div>
+          <div id="dragBox" class="drag-box" style="display:none;"></div>
+          <div id="markersLayer" style="position: absolute; top: 0; bottom: 0; left: 0; right: 0;"></div>
+        </div>
+        <div class="flex-between" style="font-size:11px; color:#888;">
+          <span>Клик — перемотка. Drag — создать жёлтый флажок.</span>
+          <span>Клик по маркеру — редактировать.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-panel">
+      <h4 style="color: #fff; font-size: 15px; font-weight: 700; margin: 0 0 12px 0;">
+        Маркеры (<span id="markersCount">0</span>)
+      </h4>
+
+      <div style="background:#1a1a22; border:1px solid #333; border-radius:8px; padding:10px; margin-bottom:14px;">
+        <div style="font-size:12px; color:#aaa; font-weight:700; margin-bottom:8px;">Настройки ПИКА</div>
+        <div class="range-row">
+          <label>Частота (Гц)</label>
+          <input type="range" id="freqSlider" min="500" max="2500" step="50" value="1000" oninput="onSettingsChange()">
+          <span class="val" id="freqVal">1000</span>
+        </div>
+        <div class="range-row">
+          <label>Громкость</label>
+          <input type="range" id="volSlider" min="5" max="80" step="5" value="35" oninput="onSettingsChange()">
+          <span class="val" id="volVal">35%</span>
+        </div>
+        <div class="range-row">
+          <label>Запас (мс)</label>
+          <input type="range" id="padSlider" min="0" max="300" step="10" value="60" oninput="onSettingsChange()">
+          <span class="val" id="padVal">60</span>
+        </div>
+      </div>
+
+      <div id="selectedMarkerEdit" style="display: none; background: #1a1a22; border: 1px solid var(--red); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+        <div style="font-weight: 700; font-size: 13px; color: #fff; margin-bottom: 8px;">
+          Слово: <span id="editWordName"></span>
+        </div>
+        <div style="font-size:11px; color:#888; margin-bottom:8px;">
+          Время: <span id="editTimeRange"></span>
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+          <button onclick="setMarkerMode('beep')" class="btn btn-primary btn-small" style="flex:1;">🔊 Пик</button>
+          <button onclick="setMarkerMode('mute')" class="btn btn-small" style="flex:1; background:#7c3aed;">🔇 Тишина</button>
+        </div>
+        <button onclick="deleteSelectedMarker()" class="btn btn-danger btn-small btn-block">Удалить маркер</button>
+      </div>
+
+      <div id="markersList" style="max-height: 400px; overflow-y: auto;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- АДМИНКА -->
+<div id="adminView" class="view-container">
+  <div class="flex-between mb-16">
+    <h2 style="color: #fff; margin: 0; font-weight: 800;">Админ-Панель</h2>
+    <button onclick="showView('dashboardView')" class="btn btn-small">Назад в студию</button>
+  </div>
+  <div class="grid-admin">
+    <div class="sidebar-panel" id="createUserPanel">
+      <h4 style="color: #fff; font-size: 15px; font-weight: 700; margin: 0 0 15px 0;">Создать пользователя</h4>
+      <div class="mb-10"><input id="newUsername" class="input" type="text" placeholder="Логин"></div>
+      <div class="mb-10"><input id="newPassword" class="input" type="password" placeholder="Пароль"></div>
+      <label class="field-label" for="newRole">Роль</label>
+      <select id="newRole" class="input">
+        <option value="user_1h">Пользователь — 1 час</option>
+        <option value="user_24h" selected>Пользователь — 24 часа</option>
+        <option value="admin">Админ (без создания аккаунтов)</option>
+        <option value="superadmin">Superadmin (полный доступ)</option>
+      </select>
+      <button type="button" onclick="handleAddUser()" class="btn btn-primary btn-block">Создать аккаунт</button>
+      <p style="color:#888; font-size:11px; margin-top:10px; line-height:1.5;">
+        <b>user_1h / user_24h</b> — доступ на 1 час / 24 часа, затем аккаунт удаляется.<br>
+        <b>admin</b> — полный доступ, но без создания аккаунтов.<br>
+        <b>superadmin</b> — создаёт и удаляет пользователей.
+      </p>
+    </div>
+    <div class="sidebar-panel">
+      <h4 style="color: #fff; font-size: 15px; font-weight: 700; margin: 0 0 15px 0;">Список пользователей</h4>
+      <table class="table">
+        <thead><tr><th>Логин</th><th>Роль</th><th>Истекает</th><th>Действие</th></tr></thead>
+        <tbody id="usersTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Плавающая панель Яндекс Музыки -->
+<div id="musicPanel" onclick="openYandexMusic()" title="Яндекс Музыка">
+  <span class="dot">🎵</span>
+  <span>Яндекс Музыка</span>
+</div>
+
+<script>
+let currentUser = null;
+let currentProject = null;
+let activeMarkerIndex = null;
+let authToken = localStorage.getItem('butik_token') || '';
+let pollTimer = null;
+
+function showToast(msg, type = 'info') {
+  const box = document.getElementById('toastBox');
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerText = msg;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function apiFetch(url, opts = {}) {
+  opts.headers = opts.headers || {};
+  if (authToken) opts.headers['Authorization'] = 'Bearer ' + authToken;
+  opts.headers['X-Pinggy-No-Screen'] = '1';
+  opts.credentials = 'same-origin';
+  return fetch(url, opts);
+}
+
+async function fetchWithTimeout(url, opts, ms = 10000) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await apiFetch(url, { ...opts, signal: ctrl.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setupTimelineDrag();
+  if (authToken) checkAuth();
+});
+
+function showView(viewId) {
+  document.querySelectorAll('.view-container').forEach(el => el.classList.remove('active'));
+  document.getElementById(viewId).classList.add('active');
+  if (viewId === 'adminView') loadUsersList();
+  if (viewId === 'dashboardView') loadProjectsGrid();
+}
+
+async function checkAuth() {
+  try {
+    const res = await fetchWithTimeout('/api/me', {}, 6000);
+    if (res.ok) {
+      currentUser = await res.json();
+      applyUserUi();
+      showView('dashboardView');
+    } else {
+      authToken = '';
+      localStorage.removeItem('butik_token');
+      showView('loginView');
+    }
+  } catch (e) {
+    showView('loginView');
+  }
+}
+
+function applyUserUi() {
+  document.getElementById('userMenu').style.display = 'flex';
+  document.getElementById('userInfo').innerText = currentUser.username + ' (' + currentUser.role + ')';
+  document.getElementById('btnAdminPanel').style.display =
+    (currentUser.role === 'superadmin' || currentUser.role === 'admin') ? 'inline-flex' : 'none';
+}
+
+async function doLogin() {
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  btn.innerText = 'ВХОД...';
+
+  const u = document.getElementById('loginUsername').value.trim();
+  const p = document.getElementById('loginPassword').value;
+
+  try {
+    const res = await fetchWithTimeout('/api/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: `username=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}`
+    }, 15000);
+
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) {}
+
+    if (res.ok && data && data.token) {
+      authToken = data.token;
+      localStorage.setItem('butik_token', authToken);
+      document.cookie = "access_token=" + authToken + "; path=/; max-age=604800; SameSite=Lax";
+      currentUser = { username: data.username, role: data.role };
+      applyUserUi();
+      showToast('Вход выполнен!', 'success');
+      showView('dashboardView');
+      loadProjectsGrid();
+    } else if (data && data.detail) {
+      showToast('Ошибка: ' + data.detail, 'warn');
+    } else {
+      showToast('Сервер вернул не JSON. Попробуйте ещё раз.', 'warn');
+    }
+  } catch (err) {
+    showToast('Ошибка сети: ' + err.message, 'warn');
+  } finally {
+    btn.disabled = false;
+    btn.innerText = 'ВОЙТИ';
+  }
+}
+
+async function logout() {
+  authToken = '';
+  localStorage.removeItem('butik_token');
+  try { await fetch('/api/logout', { method: 'POST' }); } catch(e) {}
+  document.cookie = "access_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+  window.location.reload();
+}
+
+async function handleFileUpload(e) {
+  const files = e.target.files;
+  if (!files.length) return;
+  const formData = new FormData();
+  for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
+
+  document.getElementById('uploadProgress').style.display = 'block';
+  document.getElementById('uploadStatusText').innerText =
+    'Загрузка... Анализ речи пойдёт в фоне, статус появится на карточке.';
+
+  try {
+    const res = await apiFetch('/api/upload', { method: 'POST', body: formData });
+    document.getElementById('uploadProgress').style.display = 'none';
+    if (res.ok) {
+      showToast('Видео загружено, идёт анализ...', 'success');
+      loadProjectsGrid();
+    } else {
+      showToast('Ошибка загрузки (HTTP ' + res.status + ')', 'warn');
+    }
+  } catch (err) {
+    document.getElementById('uploadProgress').style.display = 'none';
+    showToast('Ошибка сети: ' + err.message, 'warn');
+  }
+}
+
+async function loadProjectsGrid() {
+  const res = await apiFetch('/api/projects');
+  if (!res.ok) return;
+  const data = await res.json();
+  const grid = document.getElementById('projectsGrid');
+  grid.innerHTML = '';
+  if (!data.length) {
+    grid.innerHTML = '<p style="color:#888;font-size:13px;">Пока нет загруженных видео.</p>';
+    stopPolling();
+    return;
+  }
+
+  let hasProcessing = false;
+
+  data.forEach(proj => {
+    if (proj.status === 'processing') hasProcessing = true;
+    const isProcessing = proj.status === 'processing';
+    const isError = proj.status === 'error';
+    const statusText = isProcessing
+      ? '⏳ Анализ речи...'
+      : (isError ? '⚠️ Ошибка анализа' : `Найдено матов: <b style="color:#e63946;">${proj.markers.length}</b>`);
+
+    const card = document.createElement('div');
+    card.innerHTML = `
+      <div style="background: #141418; border: 1px solid #22222a; border-radius: 12px; padding: 15px;">
+        <h4 style="color:#fff; font-size: 14px; font-weight:700; margin:0 0 5px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${proj.filename}</h4>
+        <p style="color:#777; font-size: 12px; margin:0 0 15px 0;">${statusText}</p>
+        <button ${isProcessing ? 'disabled' : ''} onclick="openEditor('${proj.id}')" class="btn btn-primary btn-block btn-small">
+          ${isProcessing ? 'Подождите...' : 'Редактировать'}
+        </button>
+      </div>`;
+    grid.appendChild(card);
+  });
+
+  if (hasProcessing) {
+    startPolling();
+  } else {
+    stopPolling();
+  }
+}
+
+function startPolling() {
+  if (pollTimer) return;
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    loadProjectsGrid();
+  }, 2500);
+}
+
+function stopPolling() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function openEditor(projectId) {
+  const res = await apiFetch(`/api/projects/${projectId}`);
+  if (!res.ok) return;
+  currentProject = await res.json();
+  if (!currentProject.settings) {
+    currentProject.settings = { freq: 1000, volume: 0.35, pad: 0.06 };
+  }
+  document.getElementById('editorTitle').innerText = currentProject.filename;
+  const video = document.getElementById('mainVideoPlayer');
+  video.src = `/api/video/${currentProject.id}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
+  video.load();
+
+  document.getElementById('freqSlider').value = currentProject.settings.freq;
+  document.getElementById('freqVal').innerText = currentProject.settings.freq;
+  document.getElementById('volSlider').value = Math.round(currentProject.settings.volume * 100);
+  document.getElementById('volVal').innerText = Math.round(currentProject.settings.volume * 100) + '%';
+  document.getElementById('padSlider').value = Math.round(currentProject.settings.pad * 1000);
+  document.getElementById('padVal').innerText = Math.round(currentProject.settings.pad * 1000);
+
+  activeMarkerIndex = null;
+  document.getElementById('selectedMarkerEdit').style.display = 'none';
+
+  showView('editorView');
+  setupVideoListeners();
+  video.onloadedmetadata = () => renderTimelineMarkers();
+  renderTimelineMarkers();
+}
+
+function setupVideoListeners() {
+  const video = document.getElementById('mainVideoPlayer');
+  if (!video) return;
+  video.ontimeupdate = () => {
+    if (!video.duration) return;
+    const pct = (video.currentTime / video.duration) * 100;
+    document.getElementById('timelineProgress').style.width = pct + '%';
+    document.getElementById('timelinePlayhead').style.left = pct + '%';
+    const curM = Math.floor(video.currentTime / 60);
+    const curS = Math.floor(video.currentTime % 60);
+    const durM = Math.floor(video.duration / 60);
+    const durS = Math.floor(video.duration % 60);
+    document.getElementById('timeDisplay').innerText =
+      `${String(curM).padStart(2,'0')}:${String(curS).padStart(2,'0')} / ${String(durM).padStart(2,'0')}:${String(durS).padStart(2,'0')}`;
+  };
+}
+
+let dragState = null;
+
+function setupTimelineDrag() {
+  const track = document.getElementById('timelineTrack');
+  const dragBox = document.getElementById('dragBox');
+  if (!track) return;
+
+  function timeFromEvent(e) {
+    const video = document.getElementById('mainVideoPlayer');
+    if (!video.duration) return 0;
+    const rect = track.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    return (x / rect.width) * video.duration;
+  }
+
+  track.addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('auto-marker') ||
+        e.target.classList.contains('manual-flag')) return;
+    const video = document.getElementById('mainVideoPlayer');
+    if (!video.duration) return;
+    dragState = { startTime: timeFromEvent(e), startX: e.clientX };
+    dragBox.style.display = 'block';
+    dragBox.style.left = (e.clientX - track.getBoundingClientRect().left) + 'px';
+    dragBox.style.width = '0px';
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!dragState) return;
+    const rect = track.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
+    const x0 = Math.max(0, Math.min(dragState.startX - rect.left, rect.width));
+    dragBox.style.left = Math.min(x0, x) + 'px';
+    dragBox.style.width = Math.abs(x - x0) + 'px';
+  });
+
+  document.addEventListener('mouseup', (e) => {
+    if (!dragState) return;
+    const track_rect = track.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - track_rect.left, track_rect.width));
+    const x0 = Math.max(0, Math.min(dragState.startX - track_rect.left, track_rect.width));
+    dragBox.style.display = 'none';
+
+    const video = document.getElementById('mainVideoPlayer');
+    const tStart = (Math.min(x0, x) / track_rect.width) * video.duration;
+    const tEnd = (Math.max(x0, x) / track_rect.width) * video.duration;
+    const moved = Math.abs(e.clientX - dragState.startX);
+
+    dragState = null;
+
+    if (moved < 8) {
+      if (video.duration) video.currentTime = tStart;
+    } else if (tEnd - tStart > 0.1) {
+      addMarkerRange(tStart, tEnd);
+    }
+  });
+}
+
+function addMarkerRange(start, end) {
+  if (!currentProject) return;
+  currentProject.markers.push({
+    word: "Флажок",
+    start: start,
+    end: end,
+    mode: "beep",
+    source: "manual"
+  });
+  renderTimelineMarkers();
+  saveProjectState();
+  showToast(`Флажок создан: ${start.toFixed(1)}s — ${end.toFixed(1)}s`, 'success');
+}
+
+function renderTimelineMarkers() {
+  if (!currentProject) return;
+  const video = document.getElementById('mainVideoPlayer');
+  const layer = document.getElementById('markersLayer');
+  const list = document.getElementById('markersList');
+  layer.innerHTML = '';
+  list.innerHTML = '';
+  document.getElementById('markersCount').innerText = currentProject.markers.length;
+
+  const videoDur = video.duration || 100;
+
+  currentProject.markers.forEach((m, idx) => {
+    const source = m.source || 'auto';
+    let markerEl;
+
+    if (source === 'manual') {
+      markerEl = document.createElement('div');
+      markerEl.className = 'manual-flag';
+      if (idx === activeMarkerIndex) markerEl.classList.add('selected');
+      markerEl.style.left = (m.start / videoDur) * 100 + '%';
+    } else {
+      markerEl = document.createElement('div');
+      markerEl.className = 'auto-marker';
+      if (idx === activeMarkerIndex) markerEl.classList.add('selected');
+      markerEl.style.left = (m.start / videoDur) * 100 + '%';
+    }
+
+    markerEl.onclick = (e) => { e.stopPropagation(); selectMarker(idx); };
+    layer.appendChild(markerEl);
+
+    const itemEl = document.createElement('div');
+    itemEl.style.cssText = "background:#1a1a20; border:1px solid " + (idx === activeMarkerIndex ? "#fff" : "#282834") + "; border-radius:8px; padding:8px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; font-size:12px; cursor:pointer;";
+    itemEl.innerHTML = `
+      <div>
+        <b style="color:#e63946;">${m.word || 'Маркер'}</b>
+        <div style="color:#777; font-size:10px;">${m.start.toFixed(1)}s → ${m.end.toFixed(1)}s</div>
+      </div>
+      <span class="badge ${source === 'manual' ? 'manual' : 'auto'}">${source === 'manual' ? 'РУЧНОЙ' : 'АВТО'}</span>`;
+    itemEl.onclick = () => selectMarker(idx);
+    list.appendChild(itemEl);
+  });
+}
+
+function selectMarker(idx) {
+  activeMarkerIndex = idx;
+  const m = currentProject.markers[idx];
+  document.getElementById('mainVideoPlayer').currentTime = m.start;
+  document.getElementById('selectedMarkerEdit').style.display = 'block';
+  document.getElementById('editWordName').innerText = m.word || 'Маркер';
+  document.getElementById('editTimeRange').innerText =
+    `${m.start.toFixed(2)}s — ${m.end.toFixed(2)}s (${(m.end - m.start).toFixed(2)}s)`;
+  renderTimelineMarkers();
+}
+
+function setMarkerMode(mode) {
+  if (activeMarkerIndex === null) return;
+  currentProject.markers[activeMarkerIndex].mode = mode;
+  renderTimelineMarkers();
+  saveProjectState();
+}
+
+function deleteSelectedMarker() {
+  if (activeMarkerIndex === null) return;
+  currentProject.markers.splice(activeMarkerIndex, 1);
+  activeMarkerIndex = null;
+  document.getElementById('selectedMarkerEdit').style.display = 'none';
+  renderTimelineMarkers();
+  saveProjectState();
+}
+
+function onSettingsChange() {
+  if (!currentProject) return;
+  const freq = parseInt(document.getElementById('freqSlider').value);
+  const vol = parseInt(document.getElementById('volSlider').value) / 100;
+  const pad = parseInt(document.getElementById('padSlider').value) / 1000;
+  document.getElementById('freqVal').innerText = freq;
+  document.getElementById('volVal').innerText = Math.round(vol * 100) + '%';
+  document.getElementById('padVal').innerText = Math.round(pad * 1000);
+  currentProject.settings = { freq, volume: vol, pad };
+  saveProjectState();
+}
+
+async function saveProjectState() {
+  if (!currentProject) return;
+  try {
+    await apiFetch(`/api/projects/${currentProject.id}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        markers: currentProject.markers,
+        settings: currentProject.settings
+      })
+    });
+  } catch(e) {}
+}
+
+async function previewVideo() {
+  if (!currentProject) return;
+  await saveProjectState();
+  showToast('Рендеринг предпросмотра...', 'info');
+  try {
+    const res = await apiFetch(`/api/preview/${currentProject.id}`, { method: 'POST' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const video = document.getElementById('mainVideoPlayer');
+      video.src = url;
+      video.load();
+      video.play().catch(()=>{});
+      showToast('Предпросмотр готов!', 'success');
+    } else {
+      showToast('Ошибка предпросмотра', 'warn');
+    }
+  } catch (err) {
+    showToast('Ошибка: ' + err.message, 'warn');
+  }
+}
+
+async function renderFinalVideo() {
+  if (!currentProject) return;
+  await saveProjectState();
+  showToast('Рендеринг финального видео...', 'info');
+  try {
+    const res = await apiFetch(`/api/render/${currentProject.id}`, { method: 'POST' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `censored_${currentProject.filename}`;
+      a.click();
+      showToast('Готово! Скачивание началось.', 'success');
+    } else {
+      showToast('Ошибка рендеринга', 'warn');
+    }
+  } catch (err) {
+    showToast('Ошибка: ' + err.message, 'warn');
+  }
+}
+
+async function loadUsersList() {
+  const res = await apiFetch('/api/users');
+  if (!res.ok) return;
+  const users = await res.json();
+  const body = document.getElementById('usersTableBody');
+  body.innerHTML = '';
+  const roleNames = {
+    'superadmin': 'Superadmin',
+    'admin': 'Admin',
+    'user_1h': '1 час',
+    'user_24h': '24 часа'
+  };
+  const roleClasses = {
+    'superadmin': 'super',
+    'admin': 'admin',
+    'user_1h': 'u1h',
+    'user_24h': 'u24h'
+  };
+  const canDelete = currentUser && currentUser.role === 'superadmin';
+  users.forEach(u => {
+    let expText = '—';
+    if (u.expires_at) {
+      try {
+        expText = new Date(u.expires_at).toLocaleString('ru-RU');
+      } catch(e) { expText = u.expires_at; }
+    }
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${u.username}</td>
+      <td><span class="badge ${roleClasses[u.role] || ''}">${roleNames[u.role] || u.role}</span></td>
+      <td style="font-size:11px; color:#888;">${expText}</td>
+      <td>${canDelete && u.username !== 'admin' ? `<button onclick="deleteUser('${u.username}')" class="btn btn-danger btn-small">Удалить</button>` : ''}</td>`;
+    body.appendChild(tr);
+  });
+
+  const panel = document.getElementById('createUserPanel');
+  if (currentUser && currentUser.role !== 'superadmin') {
+    panel.style.opacity = '0.5';
+    panel.style.pointerEvents = 'none';
+  } else {
+    panel.style.opacity = '1';
+    panel.style.pointerEvents = 'auto';
+  }
+}
+
+async function handleAddUser() {
+  if (!currentUser || currentUser.role !== 'superadmin') {
+    showToast('Только superadmin может создавать аккаунты', 'warn');
+    return;
+  }
+  const u = document.getElementById('newUsername').value.trim();
+  const p = document.getElementById('newPassword').value;
+  const r = document.getElementById('newRole').value;
+  if (!u || !p) { showToast('Заполните логин и пароль', 'warn'); return; }
+  const res = await apiFetch('/api/users', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: `username=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}&role=${encodeURIComponent(r)}`
+  });
+  if (res.ok) {
+    showToast('Пользователь создан!', 'success');
+    document.getElementById('newUsername').value = '';
+    document.getElementById('newPassword').value = '';
+    loadUsersList();
+  } else {
+    const t = await res.text();
+    showToast('Ошибка: ' + t, 'warn');
+  }
+}
+
+async function deleteUser(username) {
+  if (!confirm(`Удалить пользователя ${username}?`)) return;
+  await apiFetch(`/api/users/${username}`, { method: 'DELETE' });
+  loadUsersList();
+}
+
+function openYandexMusic() {
+  const w = 420, h = 640;
+  const left = Math.max(0, (window.screen.width - w) / 2);
+  const top = Math.max(0, (window.screen.height - h) / 2);
+  window.open(
+    'https://music.yandex.ru/home',
+    'yandex_music',
+    `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`
+  );
+}
+</script>
+</body>
+</html>
