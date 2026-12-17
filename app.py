@@ -39,9 +39,9 @@ load_dotenv()
 
 SECRET_KEY = os.environ.get("JWT_SECRET", "preispodnya_butik_secret_jwt_2026")
 ALGORITHM = "HS256"
-DB_PATH = "studio_users.db"
 PROJECTS_DB = "projects.json"
 UPLOAD_DIR = "web_uploads"
+RENDER_PROGRESS = {}
 OUTPUT_DIR = "web_outputs"
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
