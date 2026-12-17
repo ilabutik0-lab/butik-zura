@@ -12,6 +12,7 @@
   --red: #e63946;
   --purple: #7c3aed;
   --yellow: #facc15;
+  --orange: #f97316;
   --text: #f3f3f6;
   --muted: #888899;
 }
@@ -34,10 +35,7 @@ html, body {
 .view-container { display: none; padding: 16px; max-width: 1400px; margin: 0 auto; }
 .view-container.active { display: block; }
 
-#loginView.active {
-  display: flex; align-items: center; justify-content: center;
-  min-height: calc(100vh - 60px); padding: 20px 16px;
-}
+#loginView.active { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 60px); padding: 20px 16px; }
 .auth-card {
   width: 100%; max-width: 400px; background: var(--panel);
   border: 1px solid var(--border); border-radius: 16px;
@@ -99,6 +97,15 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 }
 .auto-marker.selected { outline: 2px solid #fff; z-index: 7; }
 
+.suspicious-marker {
+  position: absolute; top: 50%;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: var(--orange); border: 2px solid #fff;
+  transform: translate(-50%, -50%);
+  cursor: pointer; z-index: 6; box-shadow: 0 0 6px var(--orange);
+}
+.suspicious-marker.selected { outline: 2px solid #fff; z-index: 7; }
+
 .manual-flag {
   position: absolute; top: 0; bottom: 0; width: 2px;
   background: var(--yellow); cursor: pointer; z-index: 6;
@@ -136,6 +143,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .badge.u24h { background: #16a34a; }
 .badge.auto { background: #e63946; }
 .badge.manual { background: var(--yellow); color: #000; }
+.badge.suspicious { background: var(--orange); }
 
 .range-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .range-row label { font-size: 12px; color: var(--muted); min-width: 110px; }
@@ -175,7 +183,6 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
-<!-- ВХОД -->
 <div id="loginView" class="view-container active">
   <div class="auth-card">
     <div class="auth-title">ПРЕИСПОДНЯ <span>BUTIK</span></div>
@@ -191,7 +198,6 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
-<!-- ДАШБОРД -->
 <div id="dashboardView" class="view-container">
   <div class="flex-between mb-16">
     <div>
@@ -215,7 +221,6 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   <div id="projectsGrid" class="grid-3"></div>
 </div>
 
-<!-- РЕДАКТОР -->
 <div id="editorView" class="view-container">
   <div class="flex-between mb-10">
     <button onclick="showView('dashboardView')" class="btn btn-small">← К списку</button>
@@ -233,7 +238,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
       </div>
       <div class="timeline-box">
         <div class="flex-between" style="font-size: 12px; color: #888;">
-          <div>Таймлайн (красные точки — авто, жёлтые флажки — ручные)</div>
+          <div>Таймлайн (красные — авто, оранжевые — подозрительно, жёлтые — ручные)</div>
           <div id="timeDisplay">00:00 / 00:00</div>
         </div>
         <div id="timelineTrack" class="timeline-track">
@@ -293,7 +298,6 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
-<!-- АДМИНКА -->
 <div id="adminView" class="view-container">
   <div class="flex-between mb-16">
     <h2 style="color: #fff; margin: 0; font-weight: 800;">Админ-Панель</h2>
@@ -328,7 +332,6 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
-<!-- Плавающая панель Яндекс Музыки -->
 <div id="musicPanel" onclick="openYandexMusic()" title="Яндекс Музыка">
   <span class="dot">🎵</span>
   <span>Яндекс Музыка</span>
@@ -340,6 +343,26 @@ let currentProject = null;
 let activeMarkerIndex = null;
 let authToken = localStorage.getItem('butik_token') || '';
 let pollTimer = null;
+let wasProcessing = false;
+let audioCtx = null;
+
+function playDing() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.15);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.5);
+  } catch(e) {}
+}
 
 function showToast(msg, type = 'info') {
   const box = document.getElementById('toastBox');
@@ -487,6 +510,7 @@ async function loadProjectsGrid() {
   if (!data.length) {
     grid.innerHTML = '<p style="color:#888;font-size:13px;">Пока нет загруженных видео.</p>';
     stopPolling();
+    wasProcessing = false;
     return;
   }
 
@@ -513,8 +537,14 @@ async function loadProjectsGrid() {
   });
 
   if (hasProcessing) {
+    wasProcessing = true;
     startPolling();
   } else {
+    if (wasProcessing) {
+      wasProcessing = false;
+      playDing();
+      showToast('Анализ завершён!', 'success');
+    }
     stopPolling();
   }
 }
@@ -596,6 +626,7 @@ function setupTimelineDrag() {
 
   track.addEventListener('mousedown', (e) => {
     if (e.target.classList.contains('auto-marker') ||
+        e.target.classList.contains('suspicious-marker') ||
         e.target.classList.contains('manual-flag')) return;
     const video = document.getElementById('mainVideoPlayer');
     if (!video.duration) return;
@@ -665,7 +696,12 @@ function renderTimelineMarkers() {
     const source = m.source || 'auto';
     let markerEl;
 
-    if (source === 'manual') {
+    if (source === 'suspicious') {
+      markerEl = document.createElement('div');
+      markerEl.className = 'suspicious-marker';
+      if (idx === activeMarkerIndex) markerEl.classList.add('selected');
+      markerEl.style.left = (m.start / videoDur) * 100 + '%';
+    } else if (source === 'manual') {
       markerEl = document.createElement('div');
       markerEl.className = 'manual-flag';
       if (idx === activeMarkerIndex) markerEl.classList.add('selected');
@@ -687,7 +723,9 @@ function renderTimelineMarkers() {
         <b style="color:#e63946;">${m.word || 'Маркер'}</b>
         <div style="color:#777; font-size:10px;">${m.start.toFixed(1)}s → ${m.end.toFixed(1)}s</div>
       </div>
-      <span class="badge ${source === 'manual' ? 'manual' : 'auto'}">${source === 'manual' ? 'РУЧНОЙ' : 'АВТО'}</span>`;
+      <span class="badge ${source === 'suspicious' ? 'suspicious' : (source === 'manual' ? 'manual' : 'auto')}">
+        ${source === 'suspicious' ? 'ПОДОЗРИТЕЛЬНО' : (source === 'manual' ? 'РУЧНОЙ' : 'АВТО')}
+      </span>`;
     itemEl.onclick = () => selectMarker(idx);
     list.appendChild(itemEl);
   });
