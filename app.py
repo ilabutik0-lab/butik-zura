@@ -7,12 +7,11 @@ import wave
 import subprocess
 import shutil
 import asyncio
-import json
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 import numpy as np
-from fastapi import FastAPI, Request, Form, File, UploadFile, HTTPException, Depends
+from fastapi import FastAPI, Request, Form, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse
 import jwt
 from faster_whisper import WhisperModel
@@ -87,9 +86,14 @@ SAFE_WORDS = {
     "хрен","хрена","хреново","блин","капец","пипец",
     "фиг","фига","нафиг","пофиг"
 }
+
+# Расширенный prompt, чтобы Whisper «настраивался» на маты
 PROMPT = (
-    "Разговорная речь со стрима, эмоции, маты: "
-    "блядь, пиздец, нахуй, ебать, хуй, сука, пиздабол, котакбас."
+    "Разговорная речь со стрима, эмоции, маты, ненормативная лексика. "
+    "Часто звучат слова: блядь, блять, бля, сука, сучка, пиздец, пизда, пиздабол, "
+    "нахуй, хуй, хуя, хуевый, охуел, похуй, ахуеть, ебать, ебанный, ебал, заебал, "
+    "мудак, пидор, пидорас, гандон, долбоеб, "
+    "котакбас, қотақбас, шешең, сігей, жалеп, амын, енең."
 )
 
 
@@ -104,15 +108,16 @@ def is_bad(txt: str) -> bool:
     return any(r in c for r in BAD_ROOTS)
 
 
-WHISPER_MODEL_NAME = os.environ.get("WHISPER_MODEL", "base")
+# Модель small — лучше слышит русские маты, чем base
+WHISPER_MODEL_NAME = os.environ.get("WHISPER_MODEL", "small")
 print(f"🧠 Загрузка faster-whisper ({WHISPER_MODEL_NAME})...")
 try:
     whisper_model = WhisperModel(WHISPER_MODEL_NAME, device="cpu", compute_type="int8")
     print("✅ Модель загружена")
 except Exception as e:
-    print("⚠️ Ошибка загрузки, пробуем tiny:", e)
-    whisper_model = WhisperModel("tiny", device="cpu", compute_type="int8")
-    print("✅ Загружена tiny")
+    print("⚠️ Ошибка загрузки, пробуем base:", e)
+    whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
+    print("✅ Загружена base")
 
 app = FastAPI(title="ПРЕИСПОДНЯ BUTIK")
 
@@ -125,8 +130,7 @@ def create_token(data: dict) -> str:
 
 def _decode_token(token: str) -> Optional[dict]:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except Exception:
         return None
 
@@ -337,27 +341,60 @@ def transcribe_sync(file_path: str) -> list:
          "-vn", "-acodec", "pcm_s16le", "-ac", "1", "-ar", "16000", temp],
         capture_output=True
     )
+
     segments, info = whisper_model.transcribe(
         temp,
         language="ru",
         word_timestamps=True,
         initial_prompt=PROMPT,
-        vad_filter=True,
-        beam_size=1
+        vad_filter=False,
+        beam_size=5,
+        condition_on_previous_text=False,
+        no_speech_threshold=0.6,
+        log_prob_threshold=-1.0,
+        compression_ratio_threshold=2.4
     )
+
     markers = []
+    seen = set()
+
+    def add_marker(word_text: str, start: float, end: float):
+        key = (round(start, 2), word_text.lower())
+        if key in seen:
+            return
+        seen.add(key)
+        markers.append({
+            "word": word_text.strip(),
+            "start": float(start),
+            "end": float(end),
+            "mode": "beep",
+            "source": "auto"
+        })
+
     for seg in segments:
         words = getattr(seg, "words", None) or []
         for w in words:
             word_text = getattr(w, "word", "") or ""
             if is_bad(word_text):
-                markers.append({
-                    "word": word_text.strip(),
-                    "start": float(getattr(w, "start", seg.start)),
-                    "end": float(getattr(w, "end", seg.end)),
-                    "mode": "beep",
-                    "source": "auto"
-                })
+                add_marker(
+                    word_text,
+                    float(getattr(w, "start", seg.start)),
+                    float(getattr(w, "end", seg.end))
+                )
+
+        # Дополнительно: ищем маты в тексте сегмента,
+        # если word_timestamps их не отдал
+        seg_text = getattr(seg, "text", "") or ""
+        for token in re.findall(r"[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүІіA-Za-z]+", seg_text):
+            if is_bad(token):
+                # Проверяем, нет ли уже маркера рядом
+                already = any(
+                    abs(m["start"] - seg.start) < 1.0 and m["word"].lower() == token.lower()
+                    for m in markers
+                )
+                if not already:
+                    add_marker(token, float(seg.start), float(seg.end))
+
     try:
         os.remove(temp)
     except Exception:
