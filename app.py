@@ -294,9 +294,9 @@ def parse_groq_response(data: dict, offset: float) -> List[dict]:
         key = (round(st, 2), round(en, 2), word_clean.lower())
         if key in seen:
             return
-        # Не дублируем почти идентичный маркер в пределах 0.15с
+        # Если почти такой же маркер уже есть в пределах 0.4с — сливаем интервалы
         for m in markers:
-            if abs(m["start"] - st) < 0.15 and m["word"].lower() == word_clean.lower():
+            if abs(m["start"] - st) < 0.4 and m["word"].lower() == word_clean.lower():
                 m["end"] = max(m["end"], en)
                 return
         seen.add(key)
@@ -321,23 +321,25 @@ def parse_groq_response(data: dict, offset: float) -> List[dict]:
                         float(w.get("start", seg_start)),
                         float(w.get("end", seg_end))
                     )
-        # Дополнительно по всему тексту сегмента (ловит разорванные и пропущенные слова)
+        # Дополнительно: ищем маты в тексте сегмента,
+        # даже если словарь Whisper их не пометил в words
         seg_text = seg.get("text", "") or ""
         if seg_text:
             for bad_token in find_swears_in_text(seg_text):
-                # Ищем точное слово в словах сегмента, чтобы дать точный таймкод
-                matched = False
-                if words:
-                    for w in words:
-                        if is_bad(w.get("word", "")) and bad_token.lower()[:3] in w.get("word", "").lower():
-                            matched = True
+                # Если слово уже покрыто маркером — пропускаем
+                already = False
+                for m in markers:
+                    if m["start"] >= seg_start - 0.3 and m["end"] <= seg_end + 0.3:
+                        if bad_token.lower()[:3] in m["word"].lower():
+                            already = True
                             break
-                if not matched:
+                if not already:
                     add_marker(bad_token, seg_start, seg_end)
 
+    # Финальный проход: если два маркера идут вплотную и один — эвфемизм/короткое,
+    # но рядом есть мат — не трогаем, просто сортируем.
     markers.sort(key=lambda x: x["start"])
     return markers
-
 
 def get_media_duration(path: str) -> float:
     try:
