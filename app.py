@@ -63,6 +63,7 @@ def init_db():
 
 init_db()
 
+# ================= РУССКИЕ МАТЫ =================
 BAD_ROOTS = [
     "хуй","хуе","хуя","хуи","хул","хуем","хуйн","хуесо","хуев","ахуе","охуе","поху",
     "пизд","пезд","пизж","пзд","пизда","пизде","пиздо","пизди","пиздюк","пизден",
@@ -71,23 +72,26 @@ BAD_ROOTS = [
     "бляд","блят","бляц","блядс","бляди","блядь","блять",
     "мудак","мудил","гондон","гандон","пидор","пидар","педор","педар","пидорас",
     "залуп","мандо","манда","манде","долбое","долбоя","шлюх","ебуч",
-    "котак","қотақ","котакбас","қотақбас","кутак","құтақ",
-    "шешен","шешең","шешенд","шешеңд","шешенди","шешеңді",
-    "амын","амың","амынд","амыңд","амшык","амшық",
-    "сигей","сігей","сигин","сігін","сигил","сігіл","сиге","сіге","сигейин","сігейін",
-    "жалеп","жәлеп","ташак","ташақ","енең","енен","енеңд","ененд",
-    "сұқ","сук","сүй","сық"
+    "хер","херн","херов","херня","нахер","нахрен",
+    "суч","сучк","сучка","сучон","сучонок",
+    "мраз","мразь","тварь","твар","козел","козёл","козлина",
+    "ублюд","ублюдок","выбляд","выблядок",
+    "манд","мандюк",
+    "жоп","жопа","жопой","жопу",
+    "еблан","ебла","ебланище",
+    "хуесос","хуесосина","пидрил","пидрила","пидрило"
 ]
+
 EXACT_BAD_WORDS = {
     "бля","бл","сука","сук","сучка","нах","пох","хер","хера",
-    "ам","амы","сіг","сиг","боқ","бок","көт","кот"
+    "даун","дебил","дурак","идиот","кретин"
 }
+
 SAFE_WORDS = {
     "хрен","хрена","хреново","блин","капец","пипец",
     "фиг","фига","нафиг","пофиг"
 }
 
-# Нечёткое сравнение: убираем гласные и сравниваем «скелет» слова с корнями матов
 BAD_SKELETONS = [
     "пзд","пздец","пздц","пзда","пздт",
     "нхй","нхуй",
@@ -98,35 +102,88 @@ BAD_SKELETONS = [
     "гнд","ганд",
     "пдр","пдар","пидр",
     "суч","сучк","сучка",
-    "ктак","котак","котакбас","қотақ",
-    "шеш","шешен","сіг","сиг","жалеп","амын","енең"
+    "мнд","манд",
+    "жп","жоп",
+    "ебл","еблан"
 ]
 
 PROMPT = (
     "Разговорная речь со стрима, эмоции, маты, ненормативная лексика. "
     "Часто звучат слова: блядь, блять, бля, сука, сучка, пиздец, пизда, пиздабол, "
     "нахуй, хуй, хуя, хуевый, охуел, похуй, ахуеть, ебать, ебанный, ебал, заебал, "
-    "мудак, пидор, пидорас, гандон, долбоеб, "
-    "котакбас, қотақбас, шешең, сігей, жалеп, амын, енең."
+    "мудак, пидор, пидорас, гандон, долбоеб, хуесос, пидрила, ублюдок, выблядок, "
+    "мразь, шлюха, мандюк, жопа, нахер, сучонок."
 )
+
+# ================= ИИ-КОРРЕКТОР ТЕКСТА =================
+CORRECTIONS = {
+    "песдец": "пиздец",
+    "пиздец": "пиздец",
+    "пздец": "пиздец",
+    "пизде": "пиздец",
+    "нахй": "нахуй",
+    "наху": "нахуй",
+    "нахуй": "нахуй",
+    "хуй": "хуй",
+    "хуя": "хуя",
+    "хуе": "хуе",
+    "блят": "блять",
+    "блядь": "блядь",
+    "блдь": "блядь",
+    "ебан": "ебаный",
+    "ебанный": "ебаный",
+    "ебал": "ебал",
+    "еблан": "еблан",
+    "сука": "сука",
+    "сучка": "сучка",
+    "мудак": "мудак",
+    "мдк": "мудак",
+    "гандон": "гандон",
+    "гондон": "гандон",
+    "пидор": "пидор",
+    "пидар": "пидор",
+    "пдар": "пидор",
+    "пдр": "пидор",
+    "хуесос": "хуесос",
+    "пидрила": "пидрила",
+    "ублюдок": "ублюдок",
+    "выблядок": "выблядок",
+    "мразь": "мразь",
+    "шлюха": "шлюха",
+    "жопа": "жопа",
+    "манда": "манда",
+    "мандюк": "мандюк",
+    "сучонок": "сучонок",
+    "нахер": "нахер",
+    "похуй": "похуй",
+    "охуел": "охуел",
+    "ахуеть": "ахуеть",
+    "заебал": "заебал",
+}
+
+
+def correct_text(word: str) -> str:
+    w = re.sub(r"[^а-яёa-z]", "", word.lower()).replace("ё", "е")
+    return CORRECTIONS.get(w, word)
 
 
 def is_bad(txt: str) -> bool:
     if "*" in txt:
         return True
-    c = re.sub(r"[^а-яёәғқңөұүіa-z]", "", txt.lower()).replace("ё", "е")
+    c = re.sub(r"[^а-яёa-z]", "", txt.lower()).replace("ё", "е")
     if not c or c in SAFE_WORDS:
         return False
     if c in EXACT_BAD_WORDS:
         return True
     if any(r in c for r in BAD_ROOTS):
         return True
-    skeleton = re.sub(r"[аеёиоуыэюяәғқңөұүі]", "", c)
+    skeleton = re.sub(r"[аеёиоуыэюя]", "", c)
     if any(sk in skeleton for sk in BAD_SKELETONS):
         return True
     return False
 
 
+# ================= МОДЕЛЬ =================
 WHISPER_MODEL_NAME = os.environ.get("WHISPER_MODEL", "medium")
 print(f"🧠 Загрузка faster-whisper ({WHISPER_MODEL_NAME})...")
 try:
@@ -352,6 +409,37 @@ async def delete_user(username: str, request: Request):
     return {"status": "ok"}
 
 
+# ================= ИИ-АНАЛИЗ ГОЛОСА =================
+def detect_loud_segments(wav_path: str, threshold_db: float = -14.0) -> list:
+    with wave.open(wav_path, "rb") as wf:
+        fr = wf.getframerate()
+        nch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        nframes = wf.getnframes()
+        raw = wf.readframes(nframes)
+    if sw != 2:
+        return []
+    arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+    if nch == 2:
+        arr = arr.reshape(-1, 2).mean(axis=1)
+    win = max(1, int(fr * 0.5))
+    step = win
+    segments = []
+    for i in range(0, len(arr) - win, step):
+        chunk = arr[i:i + win]
+        rms = np.sqrt(np.mean(chunk ** 2))
+        db = 20 * np.log10(max(rms, 1e-6) / 32768.0)
+        if db > threshold_db:
+            segments.append((i / fr, (i + win) / fr, db))
+    merged = []
+    for s, e, db in segments:
+        if merged and s - merged[-1][1] < 0.7:
+            merged[-1] = (merged[-1][0], e, max(merged[-1][2], db))
+        else:
+            merged.append((s, e, db))
+    return merged
+
+
 def transcribe_sync(file_path: str) -> list:
     temp = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_16k.wav")
     subprocess.run(
@@ -376,7 +464,8 @@ def transcribe_sync(file_path: str) -> list:
     markers = []
     seen = set()
 
-    def add_marker(word_text: str, start: float, end: float):
+    def add_marker(word_text: str, start: float, end: float, source: str = "auto"):
+        word_text = correct_text(word_text)
         key = (round(start, 2), word_text.lower())
         if key in seen:
             return
@@ -386,7 +475,7 @@ def transcribe_sync(file_path: str) -> list:
             "start": float(start),
             "end": float(end),
             "mode": "beep",
-            "source": "auto"
+            "source": source
         })
 
     for seg in segments:
@@ -401,7 +490,7 @@ def transcribe_sync(file_path: str) -> list:
                 )
 
         seg_text = getattr(seg, "text", "") or ""
-        for token in re.findall(r"[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүІіA-Za-z]+", seg_text):
+        for token in re.findall(r"[А-Яа-яЁёA-Za-z]+", seg_text):
             if is_bad(token):
                 already = any(
                     abs(m["start"] - seg.start) < 1.5 and m["word"].lower() == token.lower()
@@ -409,6 +498,23 @@ def transcribe_sync(file_path: str) -> list:
                 )
                 if not already:
                     add_marker(token, float(seg.start), float(seg.end))
+
+    # ИИ-анализ голоса: громкие участки без маркера → оранжевые «подозрительные»
+    try:
+        loud = detect_loud_segments(temp, threshold_db=-14.0)
+    except Exception:
+        loud = []
+
+    for s, e, db in loud:
+        if any(not (e < m["start"] or s > m["end"]) for m in markers):
+            continue
+        markers.append({
+            "word": "подозрительно",
+            "start": float(s),
+            "end": float(e),
+            "mode": "beep",
+            "source": "suspicious"
+        })
 
     try:
         os.remove(temp)
