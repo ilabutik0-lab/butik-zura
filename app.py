@@ -1,24 +1,46 @@
 # -*- coding: utf-8 -*-
 import os
 import re
+import json
 import sqlite3
 import uuid
 import wave
 import subprocess
 import shutil
 import asyncio
+import threading
+import difflib
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 import numpy as np
+import requests
 from fastapi import FastAPI, Request, Form, File, UploadFile, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, StreamingResponse
 import jwt
-from faster_whisper import WhisperModel
 
-SECRET_KEY = "preispodnya_butik_secret_jwt_2026"
+
+# ---------- Загрузка .env ----------
+def load_dotenv():
+    if os.path.exists(".env"):
+        try:
+            with open(".env", "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        except Exception:
+            pass
+
+
+load_dotenv()
+
+SECRET_KEY = os.environ.get("JWT_SECRET", "preispodnya_butik_secret_jwt_2026")
 ALGORITHM = "HS256"
 DB_PATH = "studio_users.db"
+PROJECTS_DB = "projects.json"
 UPLOAD_DIR = "web_uploads"
 OUTPUT_DIR = "web_outputs"
 
@@ -31,7 +53,15 @@ ROLE_1H = "user_1h"
 ROLE_24H = "user_24h"
 ROLE_DURATIONS = {ROLE_1H: 1, ROLE_24H: 24}
 
+DEFAULT_SETTINGS = {
+    "freq": 1000,       # частота / высота пика, Гц
+    "pulse_hz": 0,      # скорость пульсации пиков (0 = сплошной)
+    "volume": 0.35,     # громкость 0..1
+    "pad": 0.06         # запас вокруг слова, сек
+}
 
+
+# ---------- База пользователей ----------
 def init_db():
     conn = sqlite3.connect(DB_PATH, timeout=30)
     c = conn.cursor()
@@ -63,138 +93,338 @@ def init_db():
 
 init_db()
 
-# ================= РУССКИЕ МАТЫ =================
-BAD_ROOTS = [
-    "хуй","хуе","хуя","хуи","хул","хуем","хуйн","хуесо","хуев","ахуе","охуе","поху",
-    "пизд","пезд","пизж","пзд","пизда","пизде","пиздо","пизди","пиздюк","пизден",
-    "ебат","ебан","ебал","ебл","ебу","ебн","ебо","уеб","заеб","наеб","выеб","проеб",
-    "подъеб","доеб","разъе","отъеб","съеб","перееб","ибат","ибан","ёбан","ёбат","ебись","ебло",
-    "бляд","блят","бляц","блядс","бляди","блядь","блять",
-    "мудак","мудил","гондон","гандон","пидор","пидар","педор","педар","пидорас",
-    "залуп","мандо","манда","манде","долбое","долбоя","шлюх","ебуч",
-    "хер","херн","херов","херня","нахер","нахрен",
-    "суч","сучк","сучка","сучон","сучонок",
-    "мраз","мразь","тварь","твар","козел","козёл","козлина",
-    "ублюд","ублюдок","выбляд","выблядок",
-    "манд","мандюк",
-    "жоп","жопа","жопой","жопу",
-    "еблан","ебла","ебланище",
-    "хуесос","хуесосина","пидрил","пидрила","пидрило",
-    "блядина","блядины","блядский","блядская","блядское",
-    "пиздеж","пиздёж","пиздатый","пиздатая","пиздатое",
-    "хуевый","хуёвый","хуевая","хуёвая","хуевое","хуёвое",
-    "ебучий","ёбучий","ебучая","ёбучая","ебучее","ёбучее",
-    "залупа","залупой","залупу",
-    "долбоеб","долбоёб","долбоебы",
-    "ебанутый","ебанутая","ебанутое",
-    "мудацкий","мудацкая",
-    "пидорский","пидорская",
-    "сучий","сучья","сучье",
-    "мрази","мразей",
-    "твари","тварей",
-    "ублюдки","ублюдков",
-    "гандонов",
-    "шлюхи","шлюхой",
-    "жопе",
-    "мандавошка","мандавошк"
+
+# ---------- Словарь матов (РФ + КЗ) ----------
+BAD_SUBSTRINGS = [
+    # Русские корни и формы (в нормализованном виде, ё->е, қ->к и т.д.)
+    "хуй", "хуе", "хуя", "хуи", "хул", "хуем", "хуйн", "хуесос", "хуев", "ахуе", "охуе", "поху",
+    "нахуй", "нахуя", "нихуя", "хуяк", "хуила", "хуйло", "хуйня", "хуйню", "хуйни",
+    "пизд", "пезд", "пизж", "пзд", "пизда", "пизде", "пиздо", "пизди", "пиздюк", "пизден",
+    "пиздец", "пиздато", "пиздатый", "пиздабол", "пиздобрат", "распиздя", "спизди",
+    "ебат", "ебан", "ебал", "ебл", "ебу", "ебн", "ебо", "уеб", "уебан", "уебок", "уебищ",
+    "заеб", "заебал", "заебись", "наеб", "наебал", "наебк", "выеб", "проеб", "подъеб",
+    "доеб", "разъеб", "отъеб", "съеб", "перееб", "ибат", "ибан", "ибал", "ебись", "ебло",
+    "ебальн", "ебуч", "долбоеб", "долбоя", "долбоящ",
+    "бляд", "блят", "бляц", "блядь", "блять", "блядин", "блядск", "распизд",
+    "мудак", "мудац", "мудач", "мудил", "мудило",
+    "гондон", "гандон",
+    "пидор", "пидар", "педор", "педар", "пидорас", "пидорск", "пидарск", "пидорасн", "пидр",
+    "залуп", "мандо", "манда", "манде", "мандавош",
+    "шлюх", "сучар", "сучон", "сучк", "сучий", "сучья", "сучье",
+    "ебучий", "ебучая", "ебучее", "ебучие",
+    # Казахские маты и сильные оскорбления (нормализованные)
+    "котак", "котакбас", "кутак", "котакка", "котактан",
+    "шешен", "шешенд", "шешендi", "шешене",
+    "амын", "амынд", "амшык",
+    "сигей", "сигин", "сигил", "сиге", "сигейин", "сигиндер", "сигейди", "сигеді",
+    "жалеп",
+    "ташак", "ташакбас",
+    "енең", "енен", "енеңд", "ененд", "енеңдi", "енендi",
+    "сұқ", "сук", "сүй", "сық", "боқ", "көт", "көтбас", "көтке", "көтті"
 ]
 
 EXACT_BAD_WORDS = {
-    "бля","бл","сука","сук","сучка","нах","пох","хер","хера",
-    "даун","дебил","дурак","идиот","кретин"
+    "бля", "бл", "сука", "сук", "суки", "сукой", "нах", "пох", "хер", "хера", "херня", "херово",
+    "ам", "амы", "сіг", "сиг", "боқ", "көт", "сұқ", "сүй", "сық"
 }
 
 SAFE_WORDS = {
-    "хрен","хрена","хреново","блин","капец","пипец",
-    "фиг","фига","нафиг","пофиг"
+    "хрен", "хрена", "хреново", "блин", "капец", "пипец",
+    "фиг", "фига", "нафиг", "пофиг"
 }
 
-BAD_SKELETONS = [
-    "пзд","пздец","пздц","пзда","пздт",
-    "нхй","нхуй",
-    "хй","хуй","хуя","хуе",
-    "бл","бля","блят","блять","блдь",
-    "еб","ебат","ебал","ебан","ебн",
-    "муд","мдк","мдак",
-    "гнд","ганд",
-    "пдр","пдар","пидр",
-    "суч","сучк","сучка",
-    "мнд","манд",
-    "жп","жоп",
-    "ебл","еблан",
-    "блд","блдн","блдск",
-    "пзж","пздн",
-    "хув","хв",
-    "ебч","ебнт",
-    "длб","длбб",
-    "мдц",
-    "пдрск",
-    "сч","счй",
-    "мрз","мрзй",
-    "твр","тврй",
-    "блдк","блдв",
-    "гндн",
-    "шлх",
-    "жпй",
-    "мндвшк"
-]
-
+# Огромный prompt: настраивает Whisper large-v3 не «стесняться» и писать маты как есть
 PROMPT = (
-    "Разговорная речь со стрима, эмоции, маты, ненормативная лексика. "
+    "Разговорная речь со стрима, эмоции, маты, ненормативная лексика, русский и казахский мат. "
     "Часто звучат слова: блядь, блять, бля, сука, сучка, пиздец, пизда, пиздабол, "
     "нахуй, хуй, хуя, хуевый, охуел, похуй, ахуеть, ебать, ебанный, ебал, заебал, "
-    "мудак, пидор, пидорас, гандон, долбоеб, хуесос, пидрила, ублюдок, выблядок, "
-    "мразь, шлюха, мандюк, жопа, нахер, сучонок."
+    "мудак, пидор, пидорас, гандон, долбоеб, "
+    "котакбас, қотақбас, шешең, сігей, жалеп, амын, енең, ташақ."
 )
 
-CORRECTIONS = {
-    "песдец": "пиздец", "пиздец": "пиздец", "пздец": "пиздец", "пизде": "пиздец",
-    "нахй": "нахуй", "наху": "нахуй", "нахуй": "нахуй",
-    "хуй": "хуй", "хуя": "хуя", "хуе": "хуе",
-    "блят": "блять", "блядь": "блядь", "блдь": "блядь",
-    "ебан": "ебаный", "ебанный": "ебаный", "ебал": "ебал", "еблан": "еблан",
-    "сука": "сука", "сучка": "сучка", "мудак": "мудак", "мдк": "мудак",
-    "гандон": "гандон", "гондон": "гандон",
-    "пидор": "пидор", "пидар": "пидор", "пдар": "пидор", "пдр": "пидор",
-    "хуесос": "хуесос", "пидрила": "пидрила",
-    "ублюдок": "ублюдок", "выблядок": "выблядок", "мразь": "мразь",
-    "шлюха": "шлюха", "жопа": "жопа", "манда": "манда", "мандюк": "мандюк",
-    "сучонок": "сучонок", "нахер": "нахер", "похуй": "похуй",
-    "охуел": "охуел", "ахуеть": "ахуеть", "заебал": "заебал",
-}
 
-
-def correct_text(word: str) -> str:
-    w = re.sub(r"[^а-яёa-z]", "", word.lower()).replace("ё", "е")
-    return CORRECTIONS.get(w, word)
+def normalize_ru_kz(s: str) -> str:
+    s = s.lower().replace("ё", "е")
+    trans = str.maketrans({
+        "ә": "а", "ғ": "г", "қ": "к", "ң": "н",
+        "ө": "о", "ұ": "у", "ү": "у", "і": "и", "һ": "х"
+    })
+    return s.translate(trans)
 
 
 def is_bad(txt: str) -> bool:
+    if not txt:
+        return False
     if "*" in txt:
         return True
-    c = re.sub(r"[^а-яёa-z]", "", txt.lower()).replace("ё", "е")
-    if not c or c in SAFE_WORDS:
+    raw_low = txt.lower().strip()
+    if raw_low in SAFE_WORDS:
         return False
-    if c in EXACT_BAD_WORDS:
+    norm = normalize_ru_kz(raw_low)
+    letters = re.sub(r"[^а-яa-zәғқңөұүі]", "", norm)
+    if not letters or letters in SAFE_WORDS:
+        return False
+    if letters in EXACT_BAD_WORDS:
         return True
-    if any(r in c for r in BAD_ROOTS):
-        return True
-    skeleton = re.sub(r"[аеёиоуыэюя]", "", c)
-    if any(sk in skeleton for sk in BAD_SKELETONS):
-        return True
+    for root in BAD_SUBSTRINGS:
+        if root in letters:
+            return True
+    # Фаззи-проверка для характерных слов, которые Whisper может слегка исказить
+    if len(letters) >= 4:
+        for canonical in ("блядь", "пиздец", "хуйня", "ебать", "заебал", "сука", "пидор", "мудак", "котакбас", "шешен"):
+            if difflib.SequenceMatcher(None, letters, canonical).ratio() >= 0.82:
+                return True
     return False
 
 
-WHISPER_MODEL_NAME = os.environ.get("WHISPER_MODEL", "medium")
-print(f"🧠 Загрузка faster-whisper ({WHISPER_MODEL_NAME})...")
-try:
-    whisper_model = WhisperModel(WHISPER_MODEL_NAME, device="cpu", compute_type="int8")
-    print("✅ Модель загружена")
-except Exception as e:
-    print("⚠️ Ошибка загрузки, пробуем small:", e)
-    whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
-    print("✅ Загружена small")
+# Разорванные пробелами/дефисами маты в тексте сегмента
+SPLIT_BAD_REGEX = re.compile(
+    r"\b(?:"
+    r"на\s*ху[йя]|по\s*ху[йя]|ху[йя]\s*ня|"
+    r"бля\s*дь|бля\s*ть|пиз\s*дец|пиз\s*да|"
+    r"за\s*ебал|на\s*ебал|у\s*ебок|долбо\s*еб|"
+    r"су\s*ка|су\s*чка|му\s*дак|пи\s*дор|"
+    r"ко\s*так\s*бас|ше\s*шең|сі\s*гей|"
+    r"[а-яәғқңөұүіa-z]*\*[а-яәғқңөұүіa-z*]+"
+    r")\b",
+    re.IGNORECASE
+)
 
+
+def find_swears_in_text(text: str) -> List[str]:
+    if not text:
+        return []
+    found = []
+    # 1. По словам
+    for token in re.findall(r"[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүІіA-Za-z0-9*]+", text):
+        if is_bad(token):
+            found.append(token)
+    # 2. Разорванные формы
+    norm_text = normalize_ru_kz(text)
+    for m in SPLIT_BAD_REGEX.finditer(norm_text):
+        val = m.group(0).strip()
+        if val and not any(val.lower() in f.lower() for f in found):
+            found.append(val)
+    return found
+
+
+# ---------- Хранилище проектов ----------
+PROJECTS = {}
+PROJECTS_LOCK = threading.Lock()
+
+
+def load_projects():
+    global PROJECTS
+    if os.path.exists(PROJECTS_DB):
+        try:
+            with open(PROJECTS_DB, "r", encoding="utf-8") as f:
+                PROJECTS = json.load(f)
+        except Exception:
+            PROJECTS = {}
+
+
+def save_projects():
+    try:
+        with PROJECTS_LOCK:
+            with open(PROJECTS_DB, "w", encoding="utf-8") as f:
+                json.dump(PROJECTS, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print("save_projects error:", e)
+
+
+load_projects()
+
+
+# ---------- Groq Whisper large-v3 ----------
+def get_groq_keys() -> List[str]:
+    raw = os.environ.get("GROQ_API_KEYS") or os.environ.get("GROQ_API_KEY") or ""
+    keys = [k.strip() for k in re.split(r"[,\n;]+", raw) if k.strip()]
+    return keys
+
+
+def groq_transcribe_file(audio_path: str, offset: float = 0.0) -> List[dict]:
+    keys = get_groq_keys()
+    if not keys:
+        raise RuntimeError("GROQ_API_KEY не задан. Добавьте его в файл .env в корне проекта.")
+
+    with open(audio_path, "rb") as f:
+        audio_bytes = f.read()
+
+    last_err = None
+    for idx, key in enumerate(keys):
+        headers = {"Authorization": f"Bearer {key}"}
+        data = {
+            "model": "whisper-large-v3",
+            "language": "ru",
+            "prompt": PROMPT,
+            "response_format": "verbose_json",
+            "temperature": "0",
+            "timestamp_granularities[]": ["word", "segment"],
+        }
+        files = {"file": (os.path.basename(audio_path), audio_bytes, "audio/mpeg")}
+        try:
+            r = requests.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers=headers,
+                data=data,
+                files=files,
+                timeout=240
+            )
+            if r.status_code == 200:
+                return parse_groq_response(r.json(), offset)
+            last_err = f"Groq HTTP {r.status_code}: {r.text[:300]}"
+            print(last_err)
+        except Exception as e:
+            last_err = f"Groq request error: {e}"
+            print(last_err)
+
+    raise RuntimeError(last_err or "Не удалось получить ответ от Groq")
+
+
+def parse_groq_response(data: dict, offset: float) -> List[dict]:
+    markers = []
+    seen = set()
+
+    def add_marker(word_text: str, start: float, end: float):
+        word_clean = word_text.strip()
+        if not word_clean:
+            return
+        st = max(0.0, float(start) + offset)
+        en = max(st + 0.05, float(end) + offset)
+        key = (round(st, 2), round(en, 2), word_clean.lower())
+        if key in seen:
+            return
+        # Не дублируем почти идентичный маркер в пределах 0.15с
+        for m in markers:
+            if abs(m["start"] - st) < 0.15 and m["word"].lower() == word_clean.lower():
+                m["end"] = max(m["end"], en)
+                return
+        seen.add(key)
+        markers.append({
+            "word": word_clean,
+            "start": round(st, 3),
+            "end": round(en, 3),
+            "mode": "beep",
+            "source": "auto"
+        })
+
+    for seg in data.get("segments", []) or []:
+        seg_start = float(seg.get("start", 0.0))
+        seg_end = float(seg.get("end", seg_start + 0.5))
+        words = seg.get("words") or []
+        if words:
+            for w in words:
+                wt = w.get("word", "") or ""
+                if is_bad(wt):
+                    add_marker(
+                        wt,
+                        float(w.get("start", seg_start)),
+                        float(w.get("end", seg_end))
+                    )
+        # Дополнительно по всему тексту сегмента (ловит разорванные и пропущенные слова)
+        seg_text = seg.get("text", "") or ""
+        if seg_text:
+            for bad_token in find_swears_in_text(seg_text):
+                # Ищем точное слово в словах сегмента, чтобы дать точный таймкод
+                matched = False
+                if words:
+                    for w in words:
+                        if is_bad(w.get("word", "")) and bad_token.lower()[:3] in w.get("word", "").lower():
+                            matched = True
+                            break
+                if not matched:
+                    add_marker(bad_token, seg_start, seg_end)
+
+    markers.sort(key=lambda x: x["start"])
+    return markers
+
+
+def get_media_duration(path: str) -> float:
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", path],
+            stderr=subprocess.DEVNULL
+        ).decode().strip()
+        return float(out)
+    except Exception:
+        return 0.0
+
+
+def transcribe_sync(file_path: str) -> List[dict]:
+    # Сжимаем звук в лёгкий MP3 16кГц моно 32kbps — 1 час ~ 14 МБ, влезает в лимит Groq 25 МБ
+    base_tmp = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_audio")
+    temp_mp3 = base_tmp + ".mp3"
+    subprocess.run(
+        ["ffmpeg", "-y", "-threads", "2", "-i", file_path,
+         "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", temp_mp3],
+        capture_output=True
+    )
+    if not os.path.exists(temp_mp3) or os.path.getsize(temp_mp3) == 0:
+        raise RuntimeError("ffmpeg не смог извлечь аудио из видео")
+
+    duration = get_media_duration(temp_mp3)
+    size_mb = os.path.getsize(temp_mp3) / (1024 * 1024)
+
+    # Если файл > 22 МБ или длиннее 30 минут — режем на куски по 20 минут
+    if size_mb > 22 or duration > 1800:
+        chunk_pattern = base_tmp + "_chunk_%03d.mp3"
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", temp_mp3, "-f", "segment",
+             "-segment_time", "1200", "-c", "copy", chunk_pattern],
+            capture_output=True
+        )
+        chunk_files = sorted(
+            os.path.join(UPLOAD_DIR, fn) for fn in os.listdir(UPLOAD_DIR)
+            if fn.startswith(os.path.basename(base_tmp) + "_chunk_")
+        )
+        all_markers = []
+        for i, cf in enumerate(chunk_files):
+            offset = i * 1200.0
+            try:
+                part = groq_transcribe_file(cf, offset=offset)
+                all_markers.extend(part)
+            finally:
+                try:
+                    os.remove(cf)
+                except Exception:
+                    pass
+        try:
+            os.remove(temp_mp3)
+        except Exception:
+            pass
+        all_markers.sort(key=lambda x: x["start"])
+        return all_markers
+    else:
+        try:
+            return groq_transcribe_file(temp_mp3, offset=0.0)
+        finally:
+            try:
+                os.remove(temp_mp3)
+            except Exception:
+                pass
+
+
+async def run_transcription(project_id: str, path: str):
+    if project_id in PROJECTS:
+        PROJECTS[project_id]["status"] = "processing"
+        PROJECTS[project_id]["error"] = ""
+        save_projects()
+    try:
+        markers = await asyncio.to_thread(transcribe_sync, path)
+        if project_id in PROJECTS:
+            PROJECTS[project_id]["markers"] = markers
+            PROJECTS[project_id]["status"] = "ready"
+            save_projects()
+    except Exception as e:
+        print("Ошибка транскрибации:", e)
+        if project_id in PROJECTS:
+            PROJECTS[project_id]["status"] = "error"
+            PROJECTS[project_id]["error"] = str(e)
+            save_projects()
+
+
+# ---------- FastAPI ----------
 app = FastAPI(title="ПРЕИСПОДНЯ BUTIK")
 
 
@@ -204,14 +434,14 @@ def create_token(data: dict) -> str:
     return jwt.encode(t, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def _decode_token(token: str) -> Optional[dict]:
+def decode_token(token: str) -> Optional[dict]:
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except Exception:
         return None
 
 
-def _validate_user(payload: Optional[dict]) -> Optional[dict]:
+def validate_user(payload: Optional[dict]) -> Optional[dict]:
     if not payload:
         return None
     username = payload.get("username")
@@ -250,7 +480,7 @@ def get_current_user(request: Request) -> Optional[dict]:
         token = request.query_params.get("token")
     if not token:
         return None
-    return _validate_user(_decode_token(token))
+    return validate_user(decode_token(token))
 
 
 def cleanup_expired():
@@ -284,9 +514,6 @@ async def startup_event():
     asyncio.create_task(loop())
 
 
-PROJECTS = {}
-
-
 @app.get("/health")
 async def health():
     return {"status": "ok"}
@@ -316,10 +543,8 @@ async def login(username: str = Form(...), password: str = Form(...)):
     )
     user = c.fetchone()
     conn.close()
-
     if not user:
         raise HTTPException(status_code=400, detail="Неверный логин или пароль")
-
     if user[2]:
         try:
             if datetime.fromisoformat(user[2]) < datetime.utcnow():
@@ -333,7 +558,6 @@ async def login(username: str = Form(...), password: str = Form(...)):
             raise
         except Exception:
             pass
-
     token = create_token({"username": user[0], "role": user[1]})
     resp = JSONResponse({
         "status": "ok",
@@ -410,133 +634,6 @@ async def delete_user(username: str, request: Request):
     return {"status": "ok"}
 
 
-# ================= ИИ-АНАЛИЗ ГОЛОСА =================
-def detect_loud_segments(wav_path: str, threshold_db: float = -14.0) -> list:
-    with wave.open(wav_path, "rb") as wf:
-        fr = wf.getframerate()
-        nch = wf.getnchannels()
-        sw = wf.getsampwidth()
-        nframes = wf.getnframes()
-        raw = wf.readframes(nframes)
-    if sw != 2:
-        return []
-    arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
-    if nch == 2:
-        arr = arr.reshape(-1, 2).mean(axis=1)
-    win = max(1, int(fr * 0.5))
-    step = win
-    segments = []
-    for i in range(0, len(arr) - win, step):
-        chunk = arr[i:i + win]
-        rms = np.sqrt(np.mean(chunk ** 2))
-        db = 20 * np.log10(max(rms, 1e-6) / 32768.0)
-        if db > threshold_db:
-            segments.append((i / fr, (i + win) / fr, db))
-    merged = []
-    for s, e, db in segments:
-        if merged and s - merged[-1][1] < 0.7:
-            merged[-1] = (merged[-1][0], e, max(merged[-1][2], db))
-        else:
-            merged.append((s, e, db))
-    return merged
-
-
-def transcribe_sync(file_path: str) -> list:
-    temp = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_16k.wav")
-    subprocess.run(
-        ["ffmpeg", "-y", "-threads", "2", "-i", file_path,
-         "-vn", "-acodec", "pcm_s16le", "-ac", "1", "-ar", "16000", temp],
-        capture_output=True
-    )
-
-    segments, info = whisper_model.transcribe(
-        temp,
-        language="ru",
-        word_timestamps=True,
-        initial_prompt=PROMPT,
-        vad_filter=False,
-        beam_size=5,
-        condition_on_previous_text=False,
-        no_speech_threshold=0.6,
-        log_prob_threshold=-1.0,
-        compression_ratio_threshold=2.4
-    )
-
-    raw_markers = []
-
-    def add_raw(word_text: str, start: float, end: float):
-        word_text = correct_text(word_text)
-        if end - start < 0.25:
-            end = start + 0.25
-        raw_markers.append({
-            "word": word_text.strip(),
-            "start": float(start),
-            "end": float(end),
-            "mode": "beep",
-            "source": "auto"
-        })
-
-    for seg in segments:
-        words = getattr(seg, "words", None) or []
-        for w in words:
-            word_text = getattr(w, "word", "") or ""
-            if is_bad(word_text):
-                add_raw(
-                    word_text,
-                    float(getattr(w, "start", seg.start)),
-                    float(getattr(w, "end", seg.end))
-                )
-
-        seg_text = getattr(seg, "text", "") or ""
-        for token in re.findall(r"[А-Яа-яЁёA-Za-z]+", seg_text):
-            if is_bad(token):
-                add_raw(token, float(seg.start), float(seg.end))
-
-    merged = []
-    for m in sorted(raw_markers, key=lambda x: x["start"]):
-        if merged and m["start"] - merged[-1]["end"] < 1.2 and m["word"].lower() == merged[-1]["word"].lower():
-            merged[-1]["end"] = max(merged[-1]["end"], m["end"])
-        else:
-            merged.append(m)
-
-    try:
-        loud = detect_loud_segments(temp, threshold_db=-14.0)
-    except Exception:
-        loud = []
-
-    for s, e, db in loud:
-        if any(not (e < m["start"] or s > m["end"]) for m in merged):
-            continue
-        if e - s < 0.3:
-            continue
-        merged.append({
-            "word": "подозрительно",
-            "start": float(s),
-            "end": float(e),
-            "mode": "beep",
-            "source": "suspicious"
-        })
-
-    try:
-        os.remove(temp)
-    except Exception:
-        pass
-    return merged
-
-
-async def run_transcription(project_id: str, path: str):
-    try:
-        markers = await asyncio.to_thread(transcribe_sync, path)
-        if project_id in PROJECTS:
-            PROJECTS[project_id]["markers"] = markers
-            PROJECTS[project_id]["status"] = "ready"
-    except Exception as e:
-        print("Ошибка транскрибации:", e)
-        if project_id in PROJECTS:
-            PROJECTS[project_id]["status"] = "error"
-            PROJECTS[project_id]["error"] = str(e)
-
-
 @app.post("/api/upload")
 async def upload_videos(
     request: Request,
@@ -559,9 +656,11 @@ async def upload_videos(
             "markers": [],
             "owner": user["username"],
             "status": "processing",
-            "settings": {"freq": 1000, "volume": 0.35, "pad": 0.06}
+            "error": "",
+            "settings": dict(DEFAULT_SETTINGS)
         }
         PROJECTS[pid] = proj
+        save_projects()
         asyncio.create_task(run_transcription(pid, path))
         created.append(proj)
     return created
@@ -572,7 +671,7 @@ async def get_projects(request: Request):
     user = get_current_user(request)
     if not user:
         raise HTTPException(status_code=401)
-    return [p for p in PROJECTS.values() if p["owner"] == user["username"]]
+    return [p for p in PROJECTS.values() if p.get("owner") == user["username"]]
 
 
 @app.get("/api/projects/{project_id}")
@@ -595,20 +694,60 @@ async def update_project(project_id: str, data: dict, request: Request):
     if "markers" in data:
         PROJECTS[project_id]["markers"] = data["markers"]
     if "settings" in data:
-        PROJECTS[project_id]["settings"] = data["settings"]
+        s = dict(DEFAULT_SETTINGS)
+        s.update(data["settings"] or {})
+        PROJECTS[project_id]["settings"] = s
+    save_projects()
     return {"status": "ok"}
 
 
-def serve_file_range(path: str, request: Request):
+@app.delete("/api/projects/{project_id}")
+async def delete_project(project_id: str, request: Request):
+    user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401)
+    if project_id not in PROJECTS:
+        raise HTTPException(status_code=404)
+    proj = PROJECTS[project_id]
+    if proj.get("owner") != user["username"] and user["role"] not in (ROLE_SUPER, ROLE_ADMIN):
+        raise HTTPException(status_code=403)
+    for p in (proj.get("path"), os.path.join(OUTPUT_DIR, f"rendered_{project_id}.mp4")):
+        try:
+            if p and os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+    PROJECTS.pop(project_id, None)
+    save_projects()
+    return {"status": "ok"}
+
+
+@app.post("/api/reanalyze/{project_id}")
+async def reanalyze_project(project_id: str, request: Request):
+    user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401)
+    if project_id not in PROJECTS:
+        raise HTTPException(status_code=404)
+    path = PROJECTS[project_id]["path"]
+    asyncio.create_task(run_transcription(project_id, path))
+    return {"status": "processing"}
+
+
+# ---------- Range-стриминг видео (важно для iPhone/Safari) ----------
+def serve_file_range(path: str, request: Request, media_type: str = "video/mp4", download_name: Optional[str] = None):
     file_size = os.path.getsize(path)
     range_header = request.headers.get("Range")
-    media_type = "video/mp4"
+    extra_headers = {}
+    if download_name:
+        extra_headers["Content-Disposition"] = f'attachment; filename="{download_name}"'
+
     if not range_header:
-        return FileResponse(path, media_type=media_type)
+        return FileResponse(path, media_type=media_type, headers=extra_headers)
 
     m = re.match(r"bytes=(\d*)-(\d*)", range_header)
     if not m:
-        return FileResponse(path, media_type=media_type)
+        return FileResponse(path, media_type=media_type, headers=extra_headers)
     start_s, end_s = m.groups()
     if start_s == "":
         start = max(0, file_size - int(end_s))
@@ -637,6 +776,7 @@ def serve_file_range(path: str, request: Request):
         "Content-Range": f"bytes {start}-{end}/{file_size}",
         "Accept-Ranges": "bytes",
         "Content-Length": str(length),
+        **extra_headers
     }
     return StreamingResponse(iterfile(), status_code=206, headers=headers, media_type=media_type)
 
@@ -651,7 +791,8 @@ async def get_video_file(project_id: str, request: Request):
     return serve_file_range(PROJECTS[project_id]["path"], request)
 
 
-def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, vol: float, pad: float):
+# ---------- Рендер аудио (чанками, чтобы не жрать RAM) ----------
+def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, vol: float, pad: float, pulse_hz: float = 0.0):
     with wave.open(in_wav, "rb") as wf:
         fr = wf.getframerate()
         nch = wf.getnchannels()
@@ -673,14 +814,23 @@ def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, v
                     arr = arr.reshape(-1, 2)
                 else:
                     arr = arr.reshape(-1, 1)
+
                 t_start = pos / fr
                 t_end = (pos + read_n) / fr
                 t_arr = np.arange(pos, pos + read_n) / fr
-                sine = (vol * 32767 * np.sin(2 * np.pi * freq * t_arr)).astype(np.int16)
+
+                # Генерация пика
+                sine = np.sin(2 * np.pi * freq * t_arr)
+                if pulse_hz and pulse_hz > 0.1:
+                    # Пульсирующий пик (прерывистый сигнал со скоростью pulse_hz)
+                    gate = (np.sin(2 * np.pi * pulse_hz * t_arr) > -0.15).astype(np.float32)
+                    sine = sine * gate
+                sine_int = (vol * 32767 * sine).astype(np.int16)
+
                 if nch == 2:
-                    beep = np.column_stack((sine, sine)).astype(np.float32)
+                    beep = np.column_stack((sine_int, sine_int)).astype(np.float32)
                 else:
-                    beep = sine.astype(np.float32).reshape(-1, 1)
+                    beep = sine_int.astype(np.float32).reshape(-1, 1)
 
                 for mk in markers:
                     ms = max(t_start, mk["start"] - pad)
@@ -695,6 +845,7 @@ def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, v
                         arr[i0:i1, :] = 0
                     else:
                         arr[i0:i1, :] = beep[i0:i1, :]
+
                 out.writeframes(arr.astype(np.int16).tobytes())
                 pos += read_n
 
@@ -702,12 +853,13 @@ def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, v
 def render_to_file(project_id: str) -> str:
     proj = PROJECTS[project_id]
     in_video = proj["path"]
-    settings = proj.get("settings") or {"freq": 1000, "volume": 0.35, "pad": 0.06}
+    settings = proj.get("settings") or dict(DEFAULT_SETTINGS)
     freq = float(settings.get("freq", 1000))
+    pulse_hz = float(settings.get("pulse_hz", 0))
     vol = float(settings.get("volume", 0.35))
     pad = float(settings.get("pad", 0.06))
 
-    out_video = os.path.join(OUTPUT_DIR, f"final_{project_id}.mp4")
+    out_video = os.path.join(OUTPUT_DIR, f"rendered_{project_id}.mp4")
     temp_orig = os.path.join(OUTPUT_DIR, f"{project_id}_orig.wav")
     temp_proc = os.path.join(OUTPUT_DIR, f"{project_id}_proc.wav")
 
@@ -716,31 +868,21 @@ def render_to_file(project_id: str) -> str:
          "-vn", "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", temp_orig],
         capture_output=True
     )
-    process_wav_chunked(temp_orig, temp_proc, proj["markers"], freq, vol, pad)
+    process_wav_chunked(temp_orig, temp_proc, proj["markers"], freq, vol, pad, pulse_hz)
+
+    # Если маркеров нет — просто копируем видео (но аудио тоже оставляем/перекодируем)
     subprocess.run(
         ["ffmpeg", "-y", "-threads", "2", "-i", in_video, "-i", temp_proc,
          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-         "-map", "0:v:0", "-map", "1:a:0", out_video],
+         "-map", "0:v:0", "-map", "1:a:0", "-movflags", "+faststart", out_video],
         capture_output=True
     )
-    try:
-        os.remove(temp_orig)
-        os.remove(temp_proc)
-    except Exception:
-        pass
+    for tmp in (temp_orig, temp_proc):
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
     return out_video
-
-
-@app.post("/api/render/{project_id}")
-async def render_video(project_id: str, request: Request):
-    user = get_current_user(request)
-    if not user:
-        raise HTTPException(status_code=401)
-    if project_id not in PROJECTS:
-        raise HTTPException(status_code=404)
-    out_video = await asyncio.to_thread(render_to_file, project_id)
-    proj = PROJECTS[project_id]
-    return FileResponse(out_video, media_type="video/mp4", filename=f"censored_{proj['filename']}")
 
 
 @app.post("/api/preview/{project_id}")
@@ -751,9 +893,46 @@ async def preview_video(project_id: str, request: Request):
     if project_id not in PROJECTS:
         raise HTTPException(status_code=404)
     out_video = await asyncio.to_thread(render_to_file, project_id)
-    return FileResponse(out_video, media_type="video/mp4")
+    token = request.query_params.get("token") or ""
+    return {
+        "status": "ok",
+        "url": f"/api/rendered/{project_id}?t={int(datetime.utcnow().timestamp())}&token={token}"
+    }
+
+
+@app.post("/api/render/{project_id}")
+async def render_video(project_id: str, request: Request):
+    user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401)
+    if project_id not in PROJECTS:
+        raise HTTPException(status_code=404)
+    await asyncio.to_thread(render_to_file, project_id)
+    proj = PROJECTS[project_id]
+    token = request.query_params.get("token") or ""
+    return {
+        "status": "ok",
+        "url": f"/api/rendered/{project_id}?download=1&t={int(datetime.utcnow().timestamp())}&token={token}",
+        "filename": f"censored_{proj['filename']}"
+    }
+
+
+@app.get("/api/rendered/{project_id}")
+async def get_rendered_video(project_id: str, request: Request, download: int = 0):
+    user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401)
+    if project_id not in PROJECTS:
+        raise HTTPException(status_code=404)
+    out_video = os.path.join(OUTPUT_DIR, f"rendered_{project_id}.mp4")
+    if not os.path.exists(out_video):
+        out_video = await asyncio.to_thread(render_to_file, project_id)
+    proj = PROJECTS[project_id]
+    dl_name = f"censored_{proj['filename']}" if download else None
+    return serve_file_range(out_video, request, media_type="video/mp4", download_name=dl_name)
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
+    port = int(os.environ.get("APP_PORT") or os.environ.get("PORT") or 8000)
+    uvicorn.run(app, host="0.0.0.0", port=port)
