@@ -39,10 +39,11 @@ load_dotenv()
 
 SECRET_KEY = os.environ.get("JWT_SECRET", "preispodnya_butik_secret_jwt_2026")
 ALGORITHM = "HS256"
+DB_PATH = "studio_users.db"
 PROJECTS_DB = "projects.json"
 UPLOAD_DIR = "web_uploads"
-RENDER_PROGRESS = {}
 OUTPUT_DIR = "web_outputs"
+RENDER_PROGRESS = {}
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -54,10 +55,10 @@ ROLE_24H = "user_24h"
 ROLE_DURATIONS = {ROLE_1H: 1, ROLE_24H: 24}
 
 DEFAULT_SETTINGS = {
-    "freq": 1000,       # частота / высота пика, Гц
-    "pulse_hz": 0,      # скорость пульсации пиков (0 = сплошной)
-    "volume": 0.35,     # громкость 0..1
-    "pad": 0.06         # запас вокруг слова, сек
+    "freq": 1000,
+    "pulse_hz": 0,
+    "volume": 0.35,
+    "pad": 0.06
 }
 
 
@@ -111,7 +112,6 @@ BAD_SUBSTRINGS = [
     "залуп", "мандо", "манда", "манде", "мандавош",
     "шлюх", "сучар", "сучон", "сучк", "сучий", "сучья", "сучье",
     "ебучий", "ебучая", "ебучее", "ебучие",
-    # Казахские
     "котак", "котакбас", "кутак", "котакка", "котактан",
     "шешен", "шешенд", "шешендi", "шешене",
     "амын", "амынд", "амшык",
@@ -120,7 +120,6 @@ BAD_SUBSTRINGS = [
     "ташак", "ташакбас",
     "енең", "енен", "енеңд", "ененд", "енеңдi", "енендi",
     "сұқ", "сук", "сүй", "сық", "боқ", "көт", "көтбас", "көтке", "көтті",
-    # дополнительные частые
     "лох", "лошара", "чмо", "чмошник", "лошок"
 ]
 
@@ -134,7 +133,7 @@ SAFE_WORDS = {
     "фиг", "фига", "нафиг", "пофиг"
 }
 
-PROMPT = PROMPT = (
+PROMPT = (
     "Разговорная речь со стрима, эмоции, маты, ненормативная лексика, русский и казахский мат. "
     "Обязательно дословно записывай маты без цензуры и эвфемизмов: блядь, блять, бля, сука, сучка, "
     "пиздец, пизда, пиздабол, нахуй, хуй, хуя, хуевый, охуел, похуй, ахуеть, ебать, ебанный, ебал, заебал, "
@@ -169,7 +168,6 @@ def is_bad(txt: str) -> bool:
     for root in BAD_SUBSTRINGS:
         if root in letters:
             return True
-    # Фаззи-проверка для характерных слов, которые Whisper может слегка исказить
     if len(letters) >= 4:
         for canonical in ("блядь", "пиздец", "хуйня", "ебать", "заебал", "сука", "пидор", "мудак", "котакбас", "шешен"):
             if difflib.SequenceMatcher(None, letters, canonical).ratio() >= 0.82:
@@ -177,7 +175,6 @@ def is_bad(txt: str) -> bool:
     return False
 
 
-# Разорванные пробелами/дефисами маты в тексте сегмента
 SPLIT_BAD_REGEX = re.compile(
     r"\b(?:"
     r"на\s*ху[йя]|по\s*ху[йя]|ху[йя]\s*ня|"
@@ -195,11 +192,9 @@ def find_swears_in_text(text: str) -> List[str]:
     if not text:
         return []
     found = []
-    # 1. По словам
     for token in re.findall(r"[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүІіA-Za-z0-9*]+", text):
         if is_bad(token):
             found.append(token)
-    # 2. Разорванные формы
     norm_text = normalize_ru_kz(text)
     for m in SPLIT_BAD_REGEX.finditer(norm_text):
         val = m.group(0).strip()
@@ -294,7 +289,6 @@ def parse_groq_response(data: dict, offset: float) -> List[dict]:
         key = (round(st, 2), round(en, 2), word_clean.lower())
         if key in seen:
             return
-        # Если почти такой же маркер уже есть в пределах 0.4с — сливаем интервалы
         for m in markers:
             if abs(m["start"] - st) < 0.4 and m["word"].lower() == word_clean.lower():
                 m["end"] = max(m["end"], en)
@@ -336,6 +330,7 @@ def parse_groq_response(data: dict, offset: float) -> List[dict]:
     markers.sort(key=lambda x: x["start"])
     return markers
 
+
 def get_media_duration(path: str) -> float:
     try:
         out = subprocess.check_output(
@@ -349,7 +344,6 @@ def get_media_duration(path: str) -> float:
 
 
 def transcribe_sync(file_path: str) -> List[dict]:
-    # Сжимаем звук в лёгкий MP3 16кГц моно 32kbps — 1 час ~ 14 МБ, влезает в лимит Groq 25 МБ
     base_tmp = os.path.join(UPLOAD_DIR, f"{uuid.uuid4()}_audio")
     temp_mp3 = base_tmp + ".mp3"
     subprocess.run(
@@ -363,7 +357,6 @@ def transcribe_sync(file_path: str) -> List[dict]:
     duration = get_media_duration(temp_mp3)
     size_mb = os.path.getsize(temp_mp3) / (1024 * 1024)
 
-    # Если файл > 22 МБ или длиннее 30 минут — режем на куски по 20 минут
     if size_mb > 22 or duration > 1800:
         chunk_pattern = base_tmp + "_chunk_%03d.mp3"
         subprocess.run(
@@ -731,7 +724,6 @@ async def reanalyze_project(project_id: str, request: Request):
     return {"status": "processing"}
 
 
-# ---------- Range-стриминг видео (важно для iPhone/Safari) ----------
 def serve_file_range(path: str, request: Request, media_type: str = "video/mp4", download_name: Optional[str] = None):
     file_size = os.path.getsize(path)
     range_header = request.headers.get("Range")
@@ -788,7 +780,6 @@ async def get_video_file(project_id: str, request: Request):
     return serve_file_range(PROJECTS[project_id]["path"], request)
 
 
-# ---------- Рендер аудио (чанками, чтобы не жрать RAM) ----------
 def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, vol: float, pad: float, pulse_hz: float = 0.0):
     with wave.open(in_wav, "rb") as wf:
         fr = wf.getframerate()
@@ -816,10 +807,8 @@ def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, v
                 t_end = (pos + read_n) / fr
                 t_arr = np.arange(pos, pos + read_n) / fr
 
-                # Генерация пика
                 sine = np.sin(2 * np.pi * freq * t_arr)
                 if pulse_hz and pulse_hz > 0.1:
-                    # Пульсирующий пик (прерывистый сигнал со скоростью pulse_hz)
                     gate = (np.sin(2 * np.pi * pulse_hz * t_arr) > -0.15).astype(np.float32)
                     sine = sine * gate
                 sine_int = (vol * 32767 * sine).astype(np.int16)
@@ -895,13 +884,14 @@ def render_to_file(project_id: str, progress_cb=None) -> str:
             pass
 
     report(100)
-    
     return out_video
-    
-   @app.get("/api/progress/{project_id}")
+
+
+@app.get("/api/progress/{project_id}")
 async def get_progress(project_id: str):
     return {"progress": RENDER_PROGRESS.get(project_id, 0)}
- 
+
+
 @app.post("/api/preview/{project_id}")
 async def preview_video(project_id: str, request: Request):
     user = get_current_user(request)
@@ -921,6 +911,7 @@ async def preview_video(project_id: str, request: Request):
         "status": "ok",
         "url": f"/api/rendered/{project_id}?t={int(datetime.utcnow().timestamp())}&token={token}"
     }
+
 
 @app.post("/api/render/{project_id}")
 async def render_video(project_id: str, request: Request):
