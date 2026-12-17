@@ -281,7 +281,7 @@ def groq_transcribe_file(audio_path: str, offset: float = 0.0) -> List[dict]:
     raise RuntimeError(last_err or "Не удалось получить ответ от Groq")
 
 
-def parse_groq_response(if abs(m["start"] - st) < 0.4 and m["word"].lower() == word_clean.lower():
+def parse_groq_response(data: dict, offset: float) -> List[dict]:
     markers = []
     seen = set()
 
@@ -321,12 +321,9 @@ def parse_groq_response(if abs(m["start"] - st) < 0.4 and m["word"].lower() == w
                         float(w.get("start", seg_start)),
                         float(w.get("end", seg_end))
                     )
-        # Дополнительно: ищем маты в тексте сегмента,
-        # даже если словарь Whisper их не пометил в words
         seg_text = seg.get("text", "") or ""
         if seg_text:
             for bad_token in find_swears_in_text(seg_text):
-                # Если слово уже покрыто маркером — пропускаем
                 already = False
                 for m in markers:
                     if m["start"] >= seg_start - 0.3 and m["end"] <= seg_end + 0.3:
@@ -336,8 +333,6 @@ def parse_groq_response(if abs(m["start"] - st) < 0.4 and m["word"].lower() == w
                 if not already:
                     add_marker(bad_token, seg_start, seg_end)
 
-    # Финальный проход: если два маркера идут вплотную и один — эвфемизм/короткое,
-    # но рядом есть мат — не трогаем, просто сортируем.
     markers.sort(key=lambda x: x["start"])
     return markers
 
