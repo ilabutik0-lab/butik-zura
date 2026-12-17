@@ -3,5 +3,4 @@ uvicorn[standard]
 python-multipart
 pyjwt
 numpy
-faster-whisper
-av<19
+requests
