@@ -4,3 +4,4 @@ python-multipart
 pyjwt
 numpy
 faster-whisper
+av<19
