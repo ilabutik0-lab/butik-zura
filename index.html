@@ -12,7 +12,6 @@
   --red: #e63946;
   --purple: #7c3aed;
   --yellow: #facc15;
-  --orange: #f97316;
   --text: #f3f3f6;
   --muted: #888899;
 }
@@ -35,7 +34,10 @@ html, body {
 .view-container { display: none; padding: 16px; max-width: 1400px; margin: 0 auto; }
 .view-container.active { display: block; }
 
-#loginView.active { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 60px); padding: 20px 16px; }
+#loginView.active {
+  display: flex; align-items: center; justify-content: center;
+  min-height: calc(100vh - 60px); padding: 20px 16px;
+}
 .auth-card {
   width: 100%; max-width: 400px; background: var(--panel);
   border: 1px solid var(--border); border-radius: 16px;
@@ -64,11 +66,11 @@ html, body {
 .btn-block { width: 100%; }
 .btn:disabled { opacity: 0.6; cursor: wait; }
 
-.flex-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.flex-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mb-10 { margin-bottom: 10px; }
 .mb-16 { margin-bottom: 16px; }
 
-.editor-grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin-top: 15px; }
+.editor-grid { display: grid; grid-template-columns: 1fr 360px; gap: 16px; margin-top: 15px; }
 @media (max-width: 960px) { .editor-grid { grid-template-columns: 1fr; } }
 
 .video-player-box { background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--border); }
@@ -76,7 +78,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 
 .timeline-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-top: 14px; }
 .timeline-track {
-  height: 64px; background: #09090b; border-radius: 8px;
+  height: 68px; background: #09090b; border-radius: 8px;
   position: relative; margin: 15px 0; cursor: crosshair;
   overflow: hidden; border: 1px solid var(--border); user-select: none;
 }
@@ -86,40 +88,43 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   opacity: 0.6; pointer-events: none;
 }
 .timeline-progress { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(255,255,255,0.12); pointer-events: none; }
-.timeline-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); z-index: 10; box-shadow: 0 0 10px var(--red); }
+.timeline-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); z-index: 12; box-shadow: 0 0 10px var(--red); }
 
+.auto-span {
+  position: absolute; top: 8px; bottom: 8px;
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 4px; pointer-events: none; z-index: 4;
+}
 .auto-marker {
   position: absolute; top: 50%;
-  width: 13px; height: 13px; border-radius: 50%;
+  width: 14px; height: 14px; border-radius: 50%;
   background: #ef4444; border: 2px solid #fff;
   transform: translate(-50%, -50%);
-  cursor: pointer; z-index: 6; box-shadow: 0 0 6px #ef4444;
+  cursor: pointer; z-index: 6; box-shadow: 0 0 8px #ef4444;
 }
-.auto-marker.selected { outline: 2px solid #fff; z-index: 7; }
+.auto-marker.selected { outline: 2px solid #fff; transform: translate(-50%, -50%) scale(1.25); z-index: 8; }
 
-.suspicious-marker {
-  position: absolute; top: 50%;
-  width: 13px; height: 13px; border-radius: 50%;
-  background: var(--orange); border: 2px solid #fff;
-  transform: translate(-50%, -50%);
-  cursor: pointer; z-index: 6; box-shadow: 0 0 6px var(--orange);
+.manual-span {
+  position: absolute; top: 6px; bottom: 6px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 4px; pointer-events: none; z-index: 5;
 }
-.suspicious-marker.selected { outline: 2px solid #fff; z-index: 7; }
-
 .manual-flag {
   position: absolute; top: 0; bottom: 0; width: 2px;
-  background: var(--yellow); cursor: pointer; z-index: 6;
+  background: var(--yellow); cursor: pointer; z-index: 7;
 }
 .manual-flag::after {
-  content: ''; position: absolute; top: 0; left: 2px;
+  content: ''; position: absolute; top: 2px; left: 2px;
   width: 0; height: 0;
   border-top: 6px solid var(--yellow);
-  border-right: 8px solid transparent;
+  border-right: 9px solid transparent;
 }
-.manual-flag.selected { background: #fff; z-index: 7; }
+.manual-flag.selected { background: #fff; z-index: 9; }
 .manual-flag.selected::after { border-top-color: #fff; }
 
-.drag-box { position: absolute; top: 0; bottom: 0; background: rgba(255,255,200,0.25); border-left: 2px solid #fff; border-right: 2px solid #fff; pointer-events: none; z-index: 4; }
+.drag-box { position: absolute; top: 0; bottom: 0; background: rgba(255,255,200,0.25); border-left: 2px solid #fff; border-right: 2px solid #fff; pointer-events: none; z-index: 10; }
 
 .sidebar-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
 .custom-file-upload {
@@ -141,12 +146,11 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .badge.admin { background: #e63946; }
 .badge.u1h { background: #3b82f6; }
 .badge.u24h { background: #16a34a; }
-.badge.auto { background: #e63946; }
+.badge.auto { background: #ef4444; }
 .badge.manual { background: var(--yellow); color: #000; }
-.badge.suspicious { background: var(--orange); }
 
 .range-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.range-row label { font-size: 12px; color: var(--muted); min-width: 110px; }
+.range-row label { font-size: 12px; color: var(--muted); min-width: 120px; }
 .range-row input[type=range] { flex: 1; }
 .range-row .val { font-size: 12px; font-weight: 700; color: #fff; min-width: 55px; text-align: right; }
 
@@ -183,6 +187,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
+<!-- ВХОД -->
 <div id="loginView" class="view-container active">
   <div class="auth-card">
     <div class="auth-title">ПРЕИСПОДНЯ <span>BUTIK</span></div>
@@ -198,11 +203,12 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
+<!-- ДАШБОРД -->
 <div id="dashboardView" class="view-container">
   <div class="flex-between mb-16">
     <div>
       <h2 style="color: #fff; margin: 0; font-weight: 800;">Мои Проекты</h2>
-      <p style="color: #888; font-size: 13px; margin: 4px 0 0 0;">Загрузите одно или несколько видео</p>
+      <p style="color: #888; font-size: 13px; margin: 4px 0 0 0;">Загрузите видео — нейросеть Whisper Large-v3 сама найдёт все маты (РФ + КЗ)</p>
     </div>
   </div>
 
@@ -221,13 +227,16 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   <div id="projectsGrid" class="grid-3"></div>
 </div>
 
+<!-- РЕДАКТОР -->
 <div id="editorView" class="view-container">
   <div class="flex-between mb-10">
     <button onclick="showView('dashboardView')" class="btn btn-small">← К списку</button>
     <h4 id="editorTitle" style="color: #fff; margin: 0; font-weight: 700;">Редактор</h4>
-    <div style="display:flex; gap:8px;">
-      <button onclick="previewVideo()" class="btn btn-small">▶ Предпросмотр</button>
-      <button onclick="renderFinalVideo()" class="btn btn-primary btn-small">💾 Скачать</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button onclick="useOriginalVideo()" class="btn btn-small">🎬 Оригинал</button>
+      <button onclick="previewVideo()" class="btn btn-small">▶ Предпросмотр с пиками</button>
+      <button onclick="reanalyzeProject()" class="btn btn-small">🔄 Переанализ</button>
+      <button onclick="renderFinalVideo()" class="btn btn-primary btn-small">💾 Скачать MP4</button>
     </div>
   </div>
 
@@ -238,7 +247,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
       </div>
       <div class="timeline-box">
         <div class="flex-between" style="font-size: 12px; color: #888;">
-          <div>Таймлайн (красные — авто, оранжевые — подозрительно, жёлтые — ручные)</div>
+          <div>Таймлайн: <span style="color:#ef4444;">●</span> авто-маты, <span style="color:#facc15;">⚑</span> ручные флажки</div>
           <div id="timeDisplay">00:00 / 00:00</div>
         </div>
         <div id="timelineTrack" class="timeline-track">
@@ -249,8 +258,8 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
           <div id="markersLayer" style="position: absolute; top: 0; bottom: 0; left: 0; right: 0;"></div>
         </div>
         <div class="flex-between" style="font-size:11px; color:#888;">
-          <span>Клик — перемотка. Drag — создать жёлтый флажок.</span>
-          <span>Клик по маркеру — редактировать.</span>
+          <span>Клик — перемотка. Drag (от-до) — создать жёлтый флажок.</span>
+          <span>Клик по точке/флажку — редактировать.</span>
         </div>
       </div>
     </div>
@@ -264,12 +273,17 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
         <div style="font-size:12px; color:#aaa; font-weight:700; margin-bottom:8px;">Настройки ПИКА</div>
         <div class="range-row">
           <label>Частота (Гц)</label>
-          <input type="range" id="freqSlider" min="500" max="2500" step="50" value="1000" oninput="onSettingsChange()">
+          <input type="range" id="freqSlider" min="400" max="2600" step="50" value="1000" oninput="onSettingsChange()">
           <span class="val" id="freqVal">1000</span>
         </div>
         <div class="range-row">
+          <label>Скорость пиков (Гц)</label>
+          <input type="range" id="pulseSlider" min="0" max="15" step="1" value="0" oninput="onSettingsChange()">
+          <span class="val" id="pulseVal">0</span>
+        </div>
+        <div class="range-row">
           <label>Громкость</label>
-          <input type="range" id="volSlider" min="5" max="80" step="5" value="35" oninput="onSettingsChange()">
+          <input type="range" id="volSlider" min="5" max="90" step="5" value="35" oninput="onSettingsChange()">
           <span class="val" id="volVal">35%</span>
         </div>
         <div class="range-row">
@@ -280,7 +294,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
       </div>
 
       <div id="selectedMarkerEdit" style="display: none; background: #1a1a22; border: 1px solid var(--red); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-        <div style="font-weight: 700; font-size: 13px; color: #fff; margin-bottom: 8px;">
+        <div style="font-weight: 700; font-size: 13px; color: #fff; margin-bottom: 6px;">
           Слово: <span id="editWordName"></span>
         </div>
         <div style="font-size:11px; color:#888; margin-bottom:8px;">
@@ -293,11 +307,12 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
         <button onclick="deleteSelectedMarker()" class="btn btn-danger btn-small btn-block">Удалить маркер</button>
       </div>
 
-      <div id="markersList" style="max-height: 400px; overflow-y: auto;"></div>
+      <div id="markersList" style="max-height: 420px; overflow-y: auto;"></div>
     </div>
   </div>
 </div>
 
+<!-- АДМИНКА -->
 <div id="adminView" class="view-container">
   <div class="flex-between mb-16">
     <h2 style="color: #fff; margin: 0; font-weight: 800;">Админ-Панель</h2>
@@ -332,6 +347,7 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   </div>
 </div>
 
+<!-- Плавающая панель Яндекс Музыки -->
 <div id="musicPanel" onclick="openYandexMusic()" title="Яндекс Музыка">
   <span class="dot">🎵</span>
   <span>Яндекс Музыка</span>
@@ -343,26 +359,6 @@ let currentProject = null;
 let activeMarkerIndex = null;
 let authToken = localStorage.getItem('butik_token') || '';
 let pollTimer = null;
-let wasProcessing = false;
-let dingCtx = null;
-
-function playDing() {
-  try {
-    if (!dingCtx) dingCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const now = dingCtx.currentTime;
-    const osc = dingCtx.createOscillator();
-    const gain = dingCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.15);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
-    osc.connect(gain).connect(dingCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.5);
-  } catch(e) {}
-}
 
 function showToast(msg, type = 'info') {
   const box = document.getElementById('toastBox');
@@ -376,12 +372,11 @@ function showToast(msg, type = 'info') {
 function apiFetch(url, opts = {}) {
   opts.headers = opts.headers || {};
   if (authToken) opts.headers['Authorization'] = 'Bearer ' + authToken;
-  opts.headers['X-Pinggy-No-Screen'] = '1';
   opts.credentials = 'same-origin';
   return fetch(url, opts);
 }
 
-async function fetchWithTimeout(url, opts, ms = 10000) {
+async function fetchWithTimeout(url, opts, ms = 12000) {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -405,7 +400,7 @@ function showView(viewId) {
 
 async function checkAuth() {
   try {
-    const res = await fetchWithTimeout('/api/me', {}, 6000);
+    const res = await fetchWithTimeout('/api/me', {}, 8000);
     if (res.ok) {
       currentUser = await res.json();
       applyUserUi();
@@ -484,13 +479,13 @@ async function handleFileUpload(e) {
 
   document.getElementById('uploadProgress').style.display = 'block';
   document.getElementById('uploadStatusText').innerText =
-    'Загрузка... Анализ речи пойдёт в фоне, статус появится на карточке.';
+    'Загрузка... Whisper Large-v3 анализирует речь (может занять до минуты).';
 
   try {
     const res = await apiFetch('/api/upload', { method: 'POST', body: formData });
     document.getElementById('uploadProgress').style.display = 'none';
     if (res.ok) {
-      showToast('Видео загружено, идёт анализ...', 'success');
+      showToast('Видео загружено, идёт анализ Whisper Large-v3...', 'success');
       loadProjectsGrid();
     } else {
       showToast('Ошибка загрузки (HTTP ' + res.status + ')', 'warn');
@@ -510,7 +505,6 @@ async function loadProjectsGrid() {
   if (!data.length) {
     grid.innerHTML = '<p style="color:#888;font-size:13px;">Пока нет загруженных видео.</p>';
     stopPolling();
-    wasProcessing = false;
     return;
   }
 
@@ -521,32 +515,25 @@ async function loadProjectsGrid() {
     const isProcessing = proj.status === 'processing';
     const isError = proj.status === 'error';
     const statusText = isProcessing
-      ? '⏳ Анализ речи...'
-      : (isError ? '⚠️ Ошибка анализа' : `Найдено матов: <b style="color:#e63946;">${proj.markers.length}</b>`);
+      ? '⏳ Анализ речи (Whisper Large-v3)...'
+      : (isError
+          ? `⚠️ Ошибка: ${(proj.error || 'анализ не удался').slice(0, 70)}`
+          : `Найдено матов: <b style="color:#e63946;">${proj.markers.length}</b>`);
 
     const card = document.createElement('div');
     card.innerHTML = `
       <div style="background: #141418; border: 1px solid #22222a; border-radius: 12px; padding: 15px;">
         <h4 style="color:#fff; font-size: 14px; font-weight:700; margin:0 0 5px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${proj.filename}</h4>
-        <p style="color:#777; font-size: 12px; margin:0 0 15px 0;">${statusText}</p>
-        <button ${isProcessing ? 'disabled' : ''} onclick="openEditor('${proj.id}')" class="btn btn-primary btn-block btn-small">
+        <p style="color:#777; font-size: 12px; margin:0 0 12px 0;">${statusText}</p>
+        <button ${isProcessing ? 'disabled' : ''} onclick="openEditor('${proj.id}')" class="btn btn-primary btn-block btn-small" style="margin-bottom:6px;">
           ${isProcessing ? 'Подождите...' : 'Редактировать'}
         </button>
+        <button onclick="deleteProject('${proj.id}')" class="btn btn-small btn-block" style="font-size:11px; opacity:0.75;">Удалить</button>
       </div>`;
     grid.appendChild(card);
   });
 
-  if (hasProcessing) {
-    wasProcessing = true;
-    startPolling();
-  } else {
-    if (wasProcessing) {
-      wasProcessing = false;
-      playDing();
-      showToast('Анализ завершён!', 'success');
-    }
-    stopPolling();
-  }
+  if (hasProcessing) startPolling(); else stopPolling();
 }
 
 function startPolling() {
@@ -564,33 +551,10 @@ function stopPolling() {
   }
 }
 
-// ================= АУДИО: АВТОГЛУШЕНИЕ =================
-let audioCtx = null;
-let videoSource = null;
-let gainNode = null;
-let beepOsc = null;
-let beepGain = null;
-let beepActive = false;
-
-function initAudioForVideo() {
-  const video = document.getElementById('mainVideoPlayer');
-  if (!video || audioCtx) return;
-  try {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    videoSource = audioCtx.createMediaElementSource(video);
-    gainNode = audioCtx.createGain();
-    videoSource.connect(gainNode).connect(audioCtx.destination);
-
-    beepOsc = audioCtx.createOscillator();
-    beepOsc.type = 'sine';
-    beepOsc.frequency.value = 1000;
-    beepGain = audioCtx.createGain();
-    beepGain.gain.value = 0;
-    beepOsc.connect(beepGain).connect(audioCtx.destination);
-    beepOsc.start();
-  } catch(e) {
-    console.warn('Audio init failed', e);
-  }
+async function deleteProject(id) {
+  if (!confirm('Удалить видео и все маркеры?')) return;
+  await apiFetch(`/api/projects/${id}`, { method: 'DELETE' });
+  loadProjectsGrid();
 }
 
 async function openEditor(projectId) {
@@ -598,30 +562,23 @@ async function openEditor(projectId) {
   if (!res.ok) return;
   currentProject = await res.json();
   if (!currentProject.settings) {
-    currentProject.settings = { freq: 1000, volume: 0.35, pad: 0.06 };
+    currentProject.settings = { freq: 1000, pulse_hz: 0, volume: 0.35, pad: 0.06 };
   }
   document.getElementById('editorTitle').innerText = currentProject.filename;
-
-  if (audioCtx) {
-    try { audioCtx.close(); } catch(e) {}
-  }
-  audioCtx = null;
-  videoSource = null;
-  gainNode = null;
-  beepOsc = null;
-  beepGain = null;
-  beepActive = false;
 
   const video = document.getElementById('mainVideoPlayer');
   video.src = `/api/video/${currentProject.id}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
   video.load();
 
-  document.getElementById('freqSlider').value = currentProject.settings.freq;
-  document.getElementById('freqVal').innerText = currentProject.settings.freq;
-  document.getElementById('volSlider').value = Math.round(currentProject.settings.volume * 100);
-  document.getElementById('volVal').innerText = Math.round(currentProject.settings.volume * 100) + '%';
-  document.getElementById('padSlider').value = Math.round(currentProject.settings.pad * 1000);
-  document.getElementById('padVal').innerText = Math.round(currentProject.settings.pad * 1000);
+  const s = currentProject.settings;
+  document.getElementById('freqSlider').value = s.freq || 1000;
+  document.getElementById('freqVal').innerText = s.freq || 1000;
+  document.getElementById('pulseSlider').value = s.pulse_hz || 0;
+  document.getElementById('pulseVal').innerText = s.pulse_hz || 0;
+  document.getElementById('volSlider').value = Math.round((s.volume ?? 0.35) * 100);
+  document.getElementById('volVal').innerText = Math.round((s.volume ?? 0.35) * 100) + '%';
+  document.getElementById('padSlider').value = Math.round((s.pad ?? 0.06) * 1000);
+  document.getElementById('padVal').innerText = Math.round((s.pad ?? 0.06) * 1000);
 
   activeMarkerIndex = null;
   document.getElementById('selectedMarkerEdit').style.display = 'none';
@@ -632,15 +589,17 @@ async function openEditor(projectId) {
   renderTimelineMarkers();
 }
 
+function useOriginalVideo() {
+  if (!currentProject) return;
+  const video = document.getElementById('mainVideoPlayer');
+  video.src = `/api/video/${currentProject.id}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
+  video.load();
+  showToast('Загружено оригинальное видео', 'info');
+}
+
 function setupVideoListeners() {
   const video = document.getElementById('mainVideoPlayer');
   if (!video) return;
-
-  video.addEventListener('play', () => {
-    initAudioForVideo();
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  });
-
   video.ontimeupdate = () => {
     if (!video.duration) return;
     const pct = (video.currentTime / video.duration) * 100;
@@ -652,42 +611,6 @@ function setupVideoListeners() {
     const durS = Math.floor(video.duration % 60);
     document.getElementById('timeDisplay').innerText =
       `${String(curM).padStart(2,'0')}:${String(curS).padStart(2,'0')} / ${String(durM).padStart(2,'0')}:${String(durS).padStart(2,'0')}`;
-
-    // === АВТОГЛУШЕНИЕ ===
-    if (!currentProject || !gainNode) return;
-    const t = video.currentTime;
-    const pad = currentProject.settings?.pad || 0.06;
-    let activeMarker = null;
-    for (const m of currentProject.markers) {
-      const s = m.start - pad;
-      const e = m.end + pad;
-      if (t >= s && t <= e) {
-        activeMarker = m;
-        break;
-      }
-    }
-
-    if (activeMarker) {
-      if (activeMarker.mode === 'mute') {
-        gainNode.gain.value = 0;
-        if (beepGain) beepGain.gain.value = 0;
-      } else {
-        gainNode.gain.value = 0;
-        if (beepGain) {
-          const freq = currentProject.settings?.freq || 1000;
-          const vol = currentProject.settings?.volume || 0.35;
-          beepOsc.frequency.value = freq;
-          beepGain.gain.value = vol;
-        }
-      }
-      beepActive = true;
-    } else {
-      if (beepActive) {
-        gainNode.gain.value = 1;
-        if (beepGain) beepGain.gain.value = 0;
-        beepActive = false;
-      }
-    }
   };
 }
 
@@ -708,7 +631,6 @@ function setupTimelineDrag() {
 
   track.addEventListener('mousedown', (e) => {
     if (e.target.classList.contains('auto-marker') ||
-        e.target.classList.contains('suspicious-marker') ||
         e.target.classList.contains('manual-flag')) return;
     const video = document.getElementById('mainVideoPlayer');
     if (!video.duration) return;
@@ -776,23 +698,35 @@ function renderTimelineMarkers() {
 
   currentProject.markers.forEach((m, idx) => {
     const source = m.source || 'auto';
-    let markerEl;
+    const leftPct = (m.start / videoDur) * 100;
+    const widthPct = Math.max(0.5, ((m.end - m.start) / videoDur) * 100);
 
-    if (source === 'suspicious') {
-      markerEl = document.createElement('div');
-      markerEl.className = 'suspicious-marker';
-      if (idx === activeMarkerIndex) markerEl.classList.add('selected');
-      markerEl.style.left = (m.start / videoDur) * 100 + '%';
-    } else if (source === 'manual') {
+    // Подложка (интервал)
+    if (source === 'manual') {
+      const spanEl = document.createElement('div');
+      spanEl.className = 'manual-span';
+      spanEl.style.left = leftPct + '%';
+      spanEl.style.width = widthPct + '%';
+      layer.appendChild(spanEl);
+    } else {
+      const spanEl = document.createElement('div');
+      spanEl.className = 'auto-span';
+      spanEl.style.left = leftPct + '%';
+      spanEl.style.width = widthPct + '%';
+      layer.appendChild(spanEl);
+    }
+
+    let markerEl;
+    if (source === 'manual') {
       markerEl = document.createElement('div');
       markerEl.className = 'manual-flag';
       if (idx === activeMarkerIndex) markerEl.classList.add('selected');
-      markerEl.style.left = (m.start / videoDur) * 100 + '%';
+      markerEl.style.left = leftPct + '%';
     } else {
       markerEl = document.createElement('div');
       markerEl.className = 'auto-marker';
       if (idx === activeMarkerIndex) markerEl.classList.add('selected');
-      markerEl.style.left = (m.start / videoDur) * 100 + '%';
+      markerEl.style.left = leftPct + '%';
     }
 
     markerEl.onclick = (e) => { e.stopPropagation(); selectMarker(idx); };
@@ -803,11 +737,10 @@ function renderTimelineMarkers() {
     itemEl.innerHTML = `
       <div>
         <b style="color:#e63946;">${m.word || 'Маркер'}</b>
+        <span class="badge" style="background:${m.mode === 'mute' ? '#7c3aed' : '#e63946'}; margin-left:4px;">${m.mode === 'mute' ? 'ТИШИНА' : 'ПИК'}</span>
         <div style="color:#777; font-size:10px;">${m.start.toFixed(1)}s → ${m.end.toFixed(1)}s</div>
       </div>
-      <span class="badge ${source === 'suspicious' ? 'suspicious' : (source === 'manual' ? 'manual' : 'auto')}">
-        ${source === 'suspicious' ? 'ПОДОЗРИТЕЛЬНО' : (source === 'manual' ? 'РУЧНОЙ' : 'АВТО')}
-      </span>`;
+      <span class="badge ${source === 'manual' ? 'manual' : 'auto'}">${source === 'manual' ? 'РУЧНОЙ' : 'АВТО'}</span>`;
     itemEl.onclick = () => selectMarker(idx);
     list.appendChild(itemEl);
   });
@@ -843,16 +776,15 @@ function deleteSelectedMarker() {
 function onSettingsChange() {
   if (!currentProject) return;
   const freq = parseInt(document.getElementById('freqSlider').value);
+  const pulse_hz = parseInt(document.getElementById('pulseSlider').value);
   const vol = parseInt(document.getElementById('volSlider').value) / 100;
   const pad = parseInt(document.getElementById('padSlider').value) / 1000;
   document.getElementById('freqVal').innerText = freq;
+  document.getElementById('pulseVal').innerText = pulse_hz;
   document.getElementById('volVal').innerText = Math.round(vol * 100) + '%';
   document.getElementById('padVal').innerText = Math.round(pad * 1000);
-  currentProject.settings = { freq, volume: vol, pad };
+  currentProject.settings = { freq, pulse_hz, volume: vol, pad };
   saveProjectState();
-  if (beepOsc && currentProject.settings) {
-    beepOsc.frequency.value = currentProject.settings.freq;
-  }
 }
 
 async function saveProjectState() {
@@ -869,17 +801,31 @@ async function saveProjectState() {
   } catch(e) {}
 }
 
+async function reanalyzeProject() {
+  if (!currentProject) return;
+  await saveProjectState();
+  showToast('Повторный запуск Whisper Large-v3...', 'info');
+  await apiFetch(`/api/reanalyze/${currentProject.id}`, { method: 'POST' });
+  setTimeout(async () => {
+    const res = await apiFetch(`/api/projects/${currentProject.id}`);
+    if (res.ok) {
+      currentProject = await res.json();
+      renderTimelineMarkers();
+      showToast(`Переанализ готов: ${currentProject.markers.length} матов`, 'success');
+    }
+  }, 8000);
+}
+
 async function previewVideo() {
   if (!currentProject) return;
   await saveProjectState();
   showToast('Рендеринг предпросмотра...', 'info');
   try {
-    const res = await apiFetch(`/api/preview/${currentProject.id}`, { method: 'POST' });
+    const res = await apiFetch(`/api/preview/${currentProject.id}?token=${encodeURIComponent(authToken)}`, { method: 'POST' });
     if (res.ok) {
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
+      const data = await res.json();
       const video = document.getElementById('mainVideoPlayer');
-      video.src = url;
+      video.src = data.url;
       video.load();
       video.play().catch(()=>{});
       showToast('Предпросмотр готов!', 'success');
@@ -896,14 +842,15 @@ async function renderFinalVideo() {
   await saveProjectState();
   showToast('Рендеринг финального видео...', 'info');
   try {
-    const res = await apiFetch(`/api/render/${currentProject.id}`, { method: 'POST' });
+    const res = await apiFetch(`/api/render/${currentProject.id}?token=${encodeURIComponent(authToken)}`, { method: 'POST' });
     if (res.ok) {
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
+      const data = await res.json();
       const a = document.createElement('a');
-      a.href = url;
-      a.download = `censored_${currentProject.filename}`;
+      a.href = data.url;
+      a.download = data.filename || 'censored.mp4';
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       showToast('Готово! Скачивание началось.', 'success');
     } else {
       showToast('Ошибка рендеринга', 'warn');
@@ -935,9 +882,8 @@ async function loadUsersList() {
   users.forEach(u => {
     let expText = '—';
     if (u.expires_at) {
-      try {
-        expText = new Date(u.expires_at).toLocaleString('ru-RU');
-      } catch(e) { expText = u.expires_at; }
+      try { expText = new Date(u.expires_at).toLocaleString('ru-RU'); }
+      catch(e) { expText = u.expires_at; }
     }
     const tr = document.createElement('tr');
     tr.innerHTML = `
@@ -950,7 +896,7 @@ async function loadUsersList() {
 
   const panel = document.getElementById('createUserPanel');
   if (currentUser && currentUser.role !== 'superadmin') {
-    panel.style.opacity = '0.5';
+    panel.style.opacity = '0.45';
     panel.style.pointerEvents = 'none';
   } else {
     panel.style.opacity = '1';
