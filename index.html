@@ -344,21 +344,21 @@ let activeMarkerIndex = null;
 let authToken = localStorage.getItem('butik_token') || '';
 let pollTimer = null;
 let wasProcessing = false;
-let audioCtx = null;
+let dingCtx = null;
 
 function playDing() {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    if (!dingCtx) dingCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = dingCtx.currentTime;
+    const osc = dingCtx.createOscillator();
+    const gain = dingCtx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(880, now);
     osc.frequency.exponentialRampToValueAtTime(1320, now + 0.15);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.exponentialRampToValueAtTime(0.25, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
-    osc.connect(gain).connect(audioCtx.destination);
+    osc.connect(gain).connect(dingCtx.destination);
     osc.start(now);
     osc.stop(now + 0.5);
   } catch(e) {}
@@ -564,6 +564,35 @@ function stopPolling() {
   }
 }
 
+// ================= АУДИО: АВТОГЛУШЕНИЕ =================
+let audioCtx = null;
+let videoSource = null;
+let gainNode = null;
+let beepOsc = null;
+let beepGain = null;
+let beepActive = false;
+
+function initAudioForVideo() {
+  const video = document.getElementById('mainVideoPlayer');
+  if (!video || audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    videoSource = audioCtx.createMediaElementSource(video);
+    gainNode = audioCtx.createGain();
+    videoSource.connect(gainNode).connect(audioCtx.destination);
+
+    beepOsc = audioCtx.createOscillator();
+    beepOsc.type = 'sine';
+    beepOsc.frequency.value = 1000;
+    beepGain = audioCtx.createGain();
+    beepGain.gain.value = 0;
+    beepOsc.connect(beepGain).connect(audioCtx.destination);
+    beepOsc.start();
+  } catch(e) {
+    console.warn('Audio init failed', e);
+  }
+}
+
 async function openEditor(projectId) {
   const res = await apiFetch(`/api/projects/${projectId}`);
   if (!res.ok) return;
@@ -572,6 +601,17 @@ async function openEditor(projectId) {
     currentProject.settings = { freq: 1000, volume: 0.35, pad: 0.06 };
   }
   document.getElementById('editorTitle').innerText = currentProject.filename;
+
+  if (audioCtx) {
+    try { audioCtx.close(); } catch(e) {}
+  }
+  audioCtx = null;
+  videoSource = null;
+  gainNode = null;
+  beepOsc = null;
+  beepGain = null;
+  beepActive = false;
+
   const video = document.getElementById('mainVideoPlayer');
   video.src = `/api/video/${currentProject.id}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
   video.load();
@@ -595,6 +635,12 @@ async function openEditor(projectId) {
 function setupVideoListeners() {
   const video = document.getElementById('mainVideoPlayer');
   if (!video) return;
+
+  video.addEventListener('play', () => {
+    initAudioForVideo();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  });
+
   video.ontimeupdate = () => {
     if (!video.duration) return;
     const pct = (video.currentTime / video.duration) * 100;
@@ -606,6 +652,42 @@ function setupVideoListeners() {
     const durS = Math.floor(video.duration % 60);
     document.getElementById('timeDisplay').innerText =
       `${String(curM).padStart(2,'0')}:${String(curS).padStart(2,'0')} / ${String(durM).padStart(2,'0')}:${String(durS).padStart(2,'0')}`;
+
+    // === АВТОГЛУШЕНИЕ ===
+    if (!currentProject || !gainNode) return;
+    const t = video.currentTime;
+    const pad = currentProject.settings?.pad || 0.06;
+    let activeMarker = null;
+    for (const m of currentProject.markers) {
+      const s = m.start - pad;
+      const e = m.end + pad;
+      if (t >= s && t <= e) {
+        activeMarker = m;
+        break;
+      }
+    }
+
+    if (activeMarker) {
+      if (activeMarker.mode === 'mute') {
+        gainNode.gain.value = 0;
+        if (beepGain) beepGain.gain.value = 0;
+      } else {
+        gainNode.gain.value = 0;
+        if (beepGain) {
+          const freq = currentProject.settings?.freq || 1000;
+          const vol = currentProject.settings?.volume || 0.35;
+          beepOsc.frequency.value = freq;
+          beepGain.gain.value = vol;
+        }
+      }
+      beepActive = true;
+    } else {
+      if (beepActive) {
+        gainNode.gain.value = 1;
+        if (beepGain) beepGain.gain.value = 0;
+        beepActive = false;
+      }
+    }
   };
 }
 
@@ -768,6 +850,9 @@ function onSettingsChange() {
   document.getElementById('padVal').innerText = Math.round(pad * 1000);
   currentProject.settings = { freq, volume: vol, pad };
   saveProjectState();
+  if (beepOsc && currentProject.settings) {
+    beepOsc.frequency.value = currentProject.settings.freq;
+  }
 }
 
 async function saveProjectState() {
