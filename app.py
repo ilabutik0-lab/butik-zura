@@ -867,11 +867,13 @@ def render_to_file(project_id: str) -> str:
     )
     process_wav_chunked(temp_orig, temp_proc, proj["markers"], freq, vol, pad, pulse_hz)
 
-    # Если маркеров нет — просто копируем видео (но аудио тоже оставляем/перекодируем)
+    # Перекодируем видео в H.264, чтобы гарантированно играло в любом браузере
     subprocess.run(
         ["ffmpeg", "-y", "-threads", "2", "-i", in_video, "-i", temp_proc,
-         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-         "-map", "0:v:0", "-map", "1:a:0", "-movflags", "+faststart", out_video],
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+         "-c:a", "aac", "-b:a", "192k",
+         "-map", "0:v:0", "-map", "1:a:0",
+         "-movflags", "+faststart", out_video],
         capture_output=True
     )
     for tmp in (temp_orig, temp_proc):
@@ -880,8 +882,7 @@ def render_to_file(project_id: str) -> str:
         except Exception:
             pass
     return out_video
-
-
+    
 @app.post("/api/preview/{project_id}")
 async def preview_video(project_id: str, request: Request):
     user = get_current_user(request)
