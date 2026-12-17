@@ -79,7 +79,24 @@ BAD_ROOTS = [
     "манд","мандюк",
     "жоп","жопа","жопой","жопу",
     "еблан","ебла","ебланище",
-    "хуесос","хуесосина","пидрил","пидрила","пидрило"
+    "хуесос","хуесосина","пидрил","пидрила","пидрило",
+    "блядина","блядины","блядский","блядская","блядское",
+    "пиздеж","пиздёж","пиздатый","пиздатая","пиздатое",
+    "хуевый","хуёвый","хуевая","хуёвая","хуевое","хуёвое",
+    "ебучий","ёбучий","ебучая","ёбучая","ебучее","ёбучее",
+    "залупа","залупой","залупу",
+    "долбоеб","долбоёб","долбоебы",
+    "ебанутый","ебанутая","ебанутое",
+    "мудацкий","мудацкая",
+    "пидорский","пидорская",
+    "сучий","сучья","сучье",
+    "мрази","мразей",
+    "твари","тварей",
+    "ублюдки","ублюдков",
+    "гандонов",
+    "шлюхи","шлюхой",
+    "жопе",
+    "мандавошка","мандавошк"
 ]
 
 EXACT_BAD_WORDS = {
@@ -104,7 +121,22 @@ BAD_SKELETONS = [
     "суч","сучк","сучка",
     "мнд","манд",
     "жп","жоп",
-    "ебл","еблан"
+    "ебл","еблан",
+    "блд","блдн","блдск",
+    "пзж","пздн",
+    "хув","хв",
+    "ебч","ебнт",
+    "длб","длбб",
+    "мдц",
+    "пдрск",
+    "сч","счй",
+    "мрз","мрзй",
+    "твр","тврй",
+    "блдк","блдв",
+    "гндн",
+    "шлх",
+    "жпй",
+    "мндвшк"
 ]
 
 PROMPT = (
@@ -430,21 +462,18 @@ def transcribe_sync(file_path: str) -> list:
         compression_ratio_threshold=2.4
     )
 
-    markers = []
-    seen = set()
+    raw_markers = []
 
-    def add_marker(word_text: str, start: float, end: float, source: str = "auto"):
+    def add_raw(word_text: str, start: float, end: float):
         word_text = correct_text(word_text)
-        key = (round(start, 2), word_text.lower())
-        if key in seen:
-            return
-        seen.add(key)
-        markers.append({
+        if end - start < 0.25:
+            end = start + 0.25
+        raw_markers.append({
             "word": word_text.strip(),
             "start": float(start),
             "end": float(end),
             "mode": "beep",
-            "source": source
+            "source": "auto"
         })
 
     for seg in segments:
@@ -452,7 +481,7 @@ def transcribe_sync(file_path: str) -> list:
         for w in words:
             word_text = getattr(w, "word", "") or ""
             if is_bad(word_text):
-                add_marker(
+                add_raw(
                     word_text,
                     float(getattr(w, "start", seg.start)),
                     float(getattr(w, "end", seg.end))
@@ -461,12 +490,14 @@ def transcribe_sync(file_path: str) -> list:
         seg_text = getattr(seg, "text", "") or ""
         for token in re.findall(r"[А-Яа-яЁёA-Za-z]+", seg_text):
             if is_bad(token):
-                already = any(
-                    abs(m["start"] - seg.start) < 1.5 and m["word"].lower() == token.lower()
-                    for m in markers
-                )
-                if not already:
-                    add_marker(token, float(seg.start), float(seg.end))
+                add_raw(token, float(seg.start), float(seg.end))
+
+    merged = []
+    for m in sorted(raw_markers, key=lambda x: x["start"]):
+        if merged and m["start"] - merged[-1]["end"] < 1.2 and m["word"].lower() == merged[-1]["word"].lower():
+            merged[-1]["end"] = max(merged[-1]["end"], m["end"])
+        else:
+            merged.append(m)
 
     try:
         loud = detect_loud_segments(temp, threshold_db=-14.0)
@@ -474,9 +505,11 @@ def transcribe_sync(file_path: str) -> list:
         loud = []
 
     for s, e, db in loud:
-        if any(not (e < m["start"] or s > m["end"]) for m in markers):
+        if any(not (e < m["start"] or s > m["end"]) for m in merged):
             continue
-        markers.append({
+        if e - s < 0.3:
+            continue
+        merged.append({
             "word": "подозрительно",
             "start": float(s),
             "end": float(e),
@@ -488,7 +521,7 @@ def transcribe_sync(file_path: str) -> list:
         os.remove(temp)
     except Exception:
         pass
-    return markers
+    return merged
 
 
 async def run_transcription(project_id: str, path: str):
