@@ -847,7 +847,7 @@ def process_wav_chunked(in_wav: str, out_wav: str, markers: list, freq: float, v
                 pos += read_n
 
 
-def render_to_file(project_id: str) -> str:
+def render_to_file(project_id: str, progress_cb=None) -> str:
     proj = PROJECTS[project_id]
     in_video = proj["path"]
     settings = proj.get("settings") or dict(DEFAULT_SETTINGS)
@@ -860,14 +860,24 @@ def render_to_file(project_id: str) -> str:
     temp_orig = os.path.join(OUTPUT_DIR, f"{project_id}_orig.wav")
     temp_proc = os.path.join(OUTPUT_DIR, f"{project_id}_proc.wav")
 
+    def report(p):
+        if progress_cb:
+            try:
+                progress_cb(int(p))
+            except Exception:
+                pass
+
+    report(5)
     subprocess.run(
         ["ffmpeg", "-y", "-threads", "2", "-i", in_video,
          "-vn", "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", temp_orig],
         capture_output=True
     )
-    process_wav_chunked(temp_orig, temp_proc, proj["markers"], freq, vol, pad, pulse_hz)
+    report(20)
 
-    # Перекодируем видео в H.264, чтобы гарантированно играло в любом браузере
+    process_wav_chunked(temp_orig, temp_proc, proj["markers"], freq, vol, pad, pulse_hz)
+    report(50)
+
     subprocess.run(
         ["ffmpeg", "-y", "-threads", "2", "-i", in_video, "-i", temp_proc,
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
@@ -876,13 +886,22 @@ def render_to_file(project_id: str) -> str:
          "-movflags", "+faststart", out_video],
         capture_output=True
     )
+    report(90)
+
     for tmp in (temp_orig, temp_proc):
         try:
             os.remove(tmp)
         except Exception:
             pass
+
+    report(100)
+    
     return out_video
     
+   @app.get("/api/progress/{project_id}")
+async def get_progress(project_id: str):
+    return {"progress": RENDER_PROGRESS.get(project_id, 0)}
+ 
 @app.post("/api/preview/{project_id}")
 async def preview_video(project_id: str, request: Request):
     user = get_current_user(request)
@@ -890,13 +909,18 @@ async def preview_video(project_id: str, request: Request):
         raise HTTPException(status_code=401)
     if project_id not in PROJECTS:
         raise HTTPException(status_code=404)
-    out_video = await asyncio.to_thread(render_to_file, project_id)
+
+    RENDER_PROGRESS[project_id] = 0
+
+    def cb(p):
+        RENDER_PROGRESS[project_id] = p
+
+    out_video = await asyncio.to_thread(render_to_file, project_id, cb)
     token = request.query_params.get("token") or ""
     return {
         "status": "ok",
         "url": f"/api/rendered/{project_id}?t={int(datetime.utcnow().timestamp())}&token={token}"
     }
-
 
 @app.post("/api/render/{project_id}")
 async def render_video(project_id: str, request: Request):
@@ -905,7 +929,13 @@ async def render_video(project_id: str, request: Request):
         raise HTTPException(status_code=401)
     if project_id not in PROJECTS:
         raise HTTPException(status_code=404)
-    await asyncio.to_thread(render_to_file, project_id)
+
+    RENDER_PROGRESS[project_id] = 0
+
+    def cb(p):
+        RENDER_PROGRESS[project_id] = p
+
+    await asyncio.to_thread(render_to_file, project_id, cb)
     proj = PROJECTS[project_id]
     token = request.query_params.get("token") or ""
     return {
